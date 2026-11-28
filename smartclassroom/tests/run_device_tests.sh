@@ -28,6 +28,7 @@ adb install -r -g "$APP_APK" && adb install -r -g "$TEST_APK"
 adb shell wm size 3840x2160; adb shell wm density 320
 adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0
 adb shell rm -rf /sdcard/Android/data/$PKG/files/report
+adb shell settings put secure immersive_mode_confirmations confirmed
 
 run "$PKG.DeviceE2ETest" "DeviceE2ETest (فتح، كتابة، حفظ، PDF، ملفات غير متوافقة، تصدير، 4K، كتابة سريعة، تكبير، سبورة)"
 

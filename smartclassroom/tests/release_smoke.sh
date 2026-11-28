@@ -26,6 +26,9 @@ ok "حجم الملف" "$SIZE MB"
 adb uninstall $PKG >/dev/null 2>&1; adb uninstall $PKG.test >/dev/null 2>&1
 if adb install -r "$APK" | grep -q Success; then ok "التثبيت" "تم تثبيت نسخة الإصدار"; else bad "التثبيت" "فشل التثبيت"; fi
 adb logcat -c
+# Android shows a one-time "viewing full screen" notice over immersive apps; mark it as seen
+# (on the board the teacher dismisses it once with OK).
+adb shell settings put secure immersive_mode_confirmations confirmed
 # Release builds must ignore the test-only "open lesson by id" extra (other apps cannot drive the presenter).
 adb shell am start -W -n $PKG/.MainActivity --el lesson_id 1 >/dev/null 2>&1
 HOME_OK=0

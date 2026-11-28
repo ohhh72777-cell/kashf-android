@@ -22,6 +22,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import com.alborai.classroom.BuildConfig
 import kotlinx.coroutines.launch
@@ -67,7 +69,9 @@ fun SettingsDialog(app: com.alborai.classroom.App, onDismiss: () -> Unit, onUiSc
         confirmButton = { TextButton(onClick = onDismiss, modifier = Modifier.testTag("settings_close")) { Text("تم") } },
         title = { Text("الإعدادات") },
         text = {
-            Column(Modifier.width(640.dp).verticalScroll(rememberScrollState())) {
+            // Dialogs are separate windows: expose test tags here too (UI automation on the board).
+            @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+            Column(Modifier.width(640.dp).semantics { testTagsAsResourceId = true }.verticalScroll(rememberScrollState())) {
                 Section("الكتابة")
                 Item("توقّع حركة القلم", "يقلل التأخير الظاهري عند الكتابة السريعة", s.motionPrediction) { toggle { s.motionPrediction = it } }
                 Item("الأشكال الذكية افتراضيًا", "تحويل الدائرة والمثلث والخط المرسوم باليد إلى شكل منتظم", s.smartShapes) { toggle { s.smartShapes = it } }

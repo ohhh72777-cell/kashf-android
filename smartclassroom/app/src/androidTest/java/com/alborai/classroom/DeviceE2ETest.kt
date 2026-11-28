@@ -244,7 +244,7 @@ class DeviceE2ETest {
         T.launch()
         T.click("settings")
         // The button sits low in the settings dialog: swipe the dialog up until it is visible.
-        T.waitRes("settings_close")
+        assertNotNull(T.device.wait(androidx.test.uiautomator.Until.findObject(By.text("النسخ الاحتياطي")), 15_000) ?: T.device.findObject(By.text("الإعدادات")))
         for (k in 0 until 8) {
             if (T.device.findObject(By.res("open_selftest")) != null) break
             val w = T.device.displayWidth; val h = T.device.displayHeight
@@ -261,6 +261,7 @@ class DeviceE2ETest {
         T.shot("t12-device-check")
         T.log("- t12 شاشة فحص الجهاز: اكتمل الفحص وظهرت نتيجة اختبار اللمس")
         T.click("selftest_close")
+        T.device.pressBack()
     }
 
     @Suppress("unused") private val keep = Bitmap.Config.ARGB_8888 to Canvas()
