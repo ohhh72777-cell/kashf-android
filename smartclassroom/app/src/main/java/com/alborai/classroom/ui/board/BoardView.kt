@@ -283,7 +283,9 @@ class BoardView(context: Context, mathTypeface: Typeface?) : View(context) {
 
     override fun onDraw(c: Canvas) {
         if (lastEventUptime != 0L) {
-            latencies[latN % latencies.size] = SystemClock.uptimeMillis() - lastEventUptime; latN++; lastEventUptime = 0L
+            val d = SystemClock.uptimeMillis() - lastEventUptime
+            if (d in 0..2000) { latencies[latN % latencies.size] = d; latN++ } // ignore clock-skewed samples
+            lastEventUptime = 0L
         }
         c.drawColor(Color.rgb(38, 42, 48))
         c.save()

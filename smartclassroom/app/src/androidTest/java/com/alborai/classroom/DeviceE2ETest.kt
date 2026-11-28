@@ -72,15 +72,22 @@ class DeviceE2ETest {
         T.launch(l.id, 5)
         T.waitBoardReady()
         T.shot("t03-build-0")
-        T.click("next"); SystemClock.sleep(600)
-        assertNotNull(T.device.wait(androidx.test.uiautomator.Until.findObject(By.textContains("خطوة 1 من 2")), 4000))
-        T.click("next"); SystemClock.sleep(600)
-        assertNotNull(T.device.findObject(By.textContains("خطوة 2 من 2")))
+        fun step() = T.bg { T.app.db.session().getSync() }!!.step
+        T.click("next"); SystemClock.sleep(800)
+        assertEquals(1, step()); assertEquals(5, T.bg { T.app.db.session().getSync() }!!.page)
+        T.shot("t03-build-1")
+        T.click("next"); SystemClock.sleep(800)
+        assertEquals(2, step())
+        T.click("next"); SystemClock.sleep(800)
+        assertEquals("after the last step, next goes to the next slide", 6, T.bg { T.app.db.session().getSync() }!!.page)
+        T.click("prev"); SystemClock.sleep(800)
+        val back = T.bg { T.app.db.session().getSync() }!!
+        assertEquals(5, back.page); assertEquals(2, back.step)
         T.shot("t03-build-2")
         T.click("notes"); SystemClock.sleep(400)
         assertTrue(T.waitRes("notes_text").text.contains("المميز"))
         T.shot("t03-notes")
-        T.log("- t03 حركات الظهور بالنقر: خطوة 1 ثم 2 ظهرتا بالترتيب، وملاحظات المدرس ظهرت")
+        T.log("- t03 حركات الظهور بالنقر: خطوة 1 ثم 2 ثم الشريحة التالية، والرجوع يعيد الشريحة بكامل خطواتها؛ ملاحظات المدرس ظهرت")
         T.click("close")
     }
 
@@ -163,10 +170,10 @@ class DeviceE2ETest {
         ua.injectInputEvent(e(MotionEvent.ACTION_DOWN, down, x0, y0), true)
         // A very fast zig-zag stroke: 240 samples, 4 ms apart (≈1 s of quick handwriting).
         for (i in 1..240) {
-            val t = down + i * 4L
+            val t = SystemClock.uptimeMillis()
             ua.injectInputEvent(e(MotionEvent.ACTION_MOVE, t, x0 + i * board.width * 0.0033f, y0 + (if (i % 20 < 10) i % 10 else 10 - i % 10) * 14f), true)
         }
-        ua.injectInputEvent(e(MotionEvent.ACTION_UP, down + 250 * 4L, x0 + 240 * board.width * 0.0033f, y0), true)
+        ua.injectInputEvent(e(MotionEvent.ACTION_UP, SystemClock.uptimeMillis(), x0 + 240 * board.width * 0.0033f, y0), true)
         SystemClock.sleep(1200)
         val stats = board.latencyStats()
         val items = T.bg { T.app.inkStore.load(l.id, 2) }
@@ -183,6 +190,7 @@ class DeviceE2ETest {
         T.launch(l.id, 1)
         val board = T.waitBoardReady()
         T.click("tool_view")
+        val before = T.bg { T.app.inkStore.load(l.id, 1) }.size
         val loc = IntArray(2); T.inst.runOnMainSync { board.getLocationOnScreen(loc) }
         val cx = loc[0] + board.width / 2f; val cy = loc[1] + board.height / 2f
         val ua = T.inst.uiAutomation
@@ -199,7 +207,7 @@ class DeviceE2ETest {
         ua.injectInputEvent(ev(MotionEvent.ACTION_UP, down + 260, 400f, 1), true)
         SystemClock.sleep(800)
         val z = board.zoom
-        val drawn = T.bg { T.app.inkStore.load(l.id, 1) }.size
+        val drawn = T.bg { T.app.inkStore.load(l.id, 1) }.size - before
         T.log("- t09 تكبير بإصبعين في وضع العرض: معامل التكبير = ${"%.2f".format(z)}، خطوط حبر نتجت عن الإيماءة = $drawn")
         assertEquals(0, drawn)
         T.shot("t09-zoomed")
