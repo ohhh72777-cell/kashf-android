@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ab_bg">#F4F6F9</color>
+    <color name="ab_primary">#0F4C81</color>
+    <color name="ab_primary_dark">#0A2F52</color>
+    <color name="ab_accent">#F2A900</color>
+    <color name="ic_bg">#0F4C81</color>
+</resources>

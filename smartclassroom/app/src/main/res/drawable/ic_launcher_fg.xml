@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- board -->
+    <path android:fillColor="#FFFFFF" android:pathData="M28,34h52a4,4 0,0 1,4 4v30a4,4 0,0 1,-4 4h-52a4,4 0,0 1,-4 -4v-30a4,4 0,0 1,4 -4z"/>
+    <!-- stand -->
+    <path android:fillColor="#FFFFFF" android:pathData="M52,72h4v8h-4z M44,80h20v3h-20z"/>
+    <!-- ink stroke -->
+    <path android:strokeColor="#F2A900" android:strokeWidth="4" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M34,60 C40,46 46,46 50,56 S60,64 66,48 L74,44"/>
+    <!-- angle mark: math -->
+    <path android:strokeColor="#0F4C81" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M34,42 L34,50 L42,50"/>
+</vector>

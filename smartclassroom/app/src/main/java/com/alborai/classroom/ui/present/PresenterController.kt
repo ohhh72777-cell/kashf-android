@@ -1,0 +1,329 @@
+package com.alborai.classroom.ui.present
+
+import android.graphics.Bitmap
+import android.graphics.RectF
+import android.util.Log
+import android.util.LruCache
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.alborai.classroom.App
+import com.alborai.classroom.data.Lesson
+import com.alborai.classroom.data.LessonType
+import com.alborai.classroom.data.SessionRow
+import com.alborai.classroom.doc.BoardBackground
+import com.alborai.classroom.doc.BoardPageSource
+import com.alborai.classroom.doc.CompatIssue
+import com.alborai.classroom.doc.PageSource
+import com.alborai.classroom.doc.PdfPageSource
+import com.alborai.classroom.doc.UnsupportedFileException
+import com.alborai.classroom.doc.pptx.PptxPageSource
+import com.alborai.classroom.ink.InkPage
+import com.alborai.classroom.ink.PAGE_UNITS
+import com.alborai.classroom.ui.board.BoardView
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.math.max
+import kotlin.math.min
+
+/** Page index offset for the "math board" pages attached to a lesson (kept apart from slide ink). */
+const val ATTACHED_BOARD_OFFSET = 100_000
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PresenterController(private val app: App, val lessonId: Long, private val scope: CoroutineScope) {
+    private val render = Dispatchers.Default.limitedParallelism(1)
+    private val io = Dispatchers.IO
+
+    var lesson by mutableStateOf<Lesson?>(null); private set
+    var loading by mutableStateOf(true); private set
+    var error by mutableStateOf<UnsupportedFileException?>(null); private set
+    var page by mutableIntStateOf(0); private set
+    var pageCount by mutableIntStateOf(0); private set
+    var step by mutableIntStateOf(0); private set
+    var steps by mutableIntStateOf(0); private set
+    var notes by mutableStateOf<String?>(null); private set
+    var issues by mutableStateOf<List<CompatIssue>>(emptyList()); private set
+    var approximate by mutableStateOf(false); private set
+    var boardMode by mutableStateOf(false); private set
+    var boardPage by mutableIntStateOf(0); private set
+    var boardPages by mutableIntStateOf(1); private set
+    var canUndo by mutableStateOf(false); private set
+    var canRedo by mutableStateOf(false); private set
+    var lastRenderMs by mutableStateOf(0L); private set
+    var lastOpenMs by mutableStateOf(0L); private set
+    var renderingPdfRendition by mutableStateOf(false); private set
+
+    private var source: PageSource? = null
+    private val attachedBoard = BoardPageSource(1, BoardBackground.GRID)
+    var view: BoardView? = null
+    private val inkPages = HashMap<Int, InkPage>()
+    private val cache = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 5).toInt()) {
+        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+    }
+    private val thumbs = object : LruCache<Int, Bitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(key: Int, value: Bitmap) = value.byteCount
+    }
+    private var showJob: Job? = null
+    private var tileJob: Job? = null
+
+    private val activeSource get() = if (boardMode) attachedBoard else source
+    private val activeIndex get() = if (boardMode) boardPage else page
+    val inkKey get() = if (boardMode) ATTACHED_BOARD_OFFSET + boardPage else page
+
+    fun open(startPage: Int? = null, startStep: Int = 0) = scope.launch {
+        loading = true
+        val t0 = System.nanoTime()
+        val l = withContext(io) { app.db.lessons().get(lessonId) }
+        if (l == null) { error = UnsupportedFileException("الدرس غير موجود", "ربما تم حذفه."); loading = false; return@launch }
+        lesson = l
+        try {
+            source?.close()
+            source = withContext(io) { openSource(l) }
+        } catch (e: UnsupportedFileException) {
+            error = e; loading = false; return@launch
+        } catch (e: Throwable) {
+            Log.e("Presenter", "open failed", e)
+            error = UnsupportedFileException("تعذر فتح الملف", e.message ?: e.javaClass.simpleName); loading = false; return@launch
+        }
+        val src = source!!
+        pageCount = src.pageCount
+        issues = src.issues
+        approximate = src.approximate
+        renderingPdfRendition = l.type == LessonType.PPTX && src is PdfPageSource
+        withContext(io) {
+            app.db.lessons().touch(l.id)
+            if (l.pageCount != src.pageCount) app.db.lessons().setPageCount(l.id, src.pageCount)
+            val maxBoard = app.db.ink().pagesWithInk(l.id).filter { it >= ATTACHED_BOARD_OFFSET }.maxOrNull()
+            boardPages = max(1, (maxBoard?.minus(ATTACHED_BOARD_OFFSET) ?: 0) + 1)
+        }
+        attachedBoard.pages = boardPages
+        lastOpenMs = (System.nanoTime() - t0) / 1_000_000
+        loading = false
+        val p = (startPage ?: l.lastPage).coerceIn(0, max(0, pageCount - 1))
+        show(p, startStep, animate = false)
+        saveThumbnail(l)
+    }
+
+    private fun openSource(l: Lesson): PageSource = when (l.type) {
+        LessonType.BOARD -> BoardPageSource(max(1, l.boardPages), BoardBackground.of(l.boardBackground))
+        LessonType.PDF -> PdfPageSource(File(requireNotNull(l.filePath)))
+        else -> {
+            val rendition = l.renditionPath?.let { File(it) }?.takeIf { l.useRendition && it.exists() }
+            if (rendition != null) PdfPageSource(rendition) else PptxPageSource(File(requireNotNull(l.filePath)), app.fonts)
+        }
+    }
+
+    private fun renderWidth(): Int {
+        val v = view
+        val aspect = activeSource?.aspect(activeIndex) ?: (16f / 9f)
+        val w = if (v != null && v.width > 0) min(v.width.toFloat(), v.height * aspect).toInt() else 1920
+        return w.coerceIn(320, 3840)
+    }
+
+    private fun effectiveStep(src: PageSource, i: Int, s: Int) = if (!app.settings.showAnimations || boardMode) Int.MAX_VALUE else s.coerceAtMost(src.buildSteps(i))
+
+    private suspend fun bitmapFor(src: PageSource, i: Int, s: Int, w: Int): Bitmap {
+        val st = effectiveStep(src, i, s)
+        val key = "${System.identityHashCode(src)}:$i:$st:$w"
+        cache.get(key)?.let { return it }
+        return withContext(render) {
+            cache.get(key) ?: run {
+                val t0 = System.nanoTime()
+                val b = src.render(i, w, st)
+                lastRenderMs = (System.nanoTime() - t0) / 1_000_000
+                cache.put(key, b); b
+            }
+        }
+    }
+
+    private suspend fun inkFor(key: Int): InkPage {
+        inkPages[key]?.let { return it }
+        val items = withContext(io) { app.inkStore.load(lessonId, key) }
+        return inkPages.getOrPut(key) { InkPage(items) }
+    }
+
+    /** Shows page [i] at build step [s]. */
+    fun show(i: Int, s: Int = 0, animate: Boolean = true) {
+        val src = activeSource ?: return
+        if (i !in 0 until src.pageCount) return
+        showJob?.cancel()
+        showJob = scope.launch {
+            persistInk()
+            if (boardMode) boardPage = i else { page = i; step = s }
+            steps = if (boardMode || !app.settings.showAnimations) 0 else src.buildSteps(i)
+            notes = if (boardMode) null else src.notes(i)
+            val bmp = bitmapFor(src, i, s, renderWidth())
+            val ink = inkFor(inkKey)
+            view?.setPage(bmp, src.aspect(i), ink, animate)
+            refreshUndo()
+            saveSession()
+            if (!boardMode) withContext(io) { app.db.lessons().setLastPage(lessonId, i) }
+            prefetch(src, i)
+        }
+    }
+
+    private fun prefetch(src: PageSource, i: Int) = scope.launch {
+        val w = renderWidth()
+        for (j in listOf(i + 1, i - 1, i + 2)) if (j in 0 until src.pageCount) {
+            runCatching { bitmapFor(src, j, 0, w) }
+        }
+        // The next click step of this slide, so the reveal is instant.
+        if (!boardMode && step < steps) runCatching { bitmapFor(src, i, step + 1, w) }
+    }
+
+    fun next() {
+        val src = activeSource ?: return
+        if (!boardMode && step < steps) { changeStep(step + 1); return }
+        val i = activeIndex
+        if (i + 1 < src.pageCount) show(i + 1, 0)
+    }
+
+    fun prev() {
+        val src = activeSource ?: return
+        if (!boardMode && step > 0) { changeStep(step - 1); return }
+        val i = activeIndex
+        if (i > 0) show(i - 1, if (boardMode) 0 else src.buildSteps(i - 1))
+    }
+
+    private fun changeStep(s: Int) {
+        val src = source ?: return
+        showJob?.cancel()
+        showJob = scope.launch {
+            step = s
+            view?.updatePageImage(bitmapFor(src, page, s, renderWidth()), animate = true)
+            saveSession()
+            if (s < steps) launch { runCatching { bitmapFor(src, page, s + 1, renderWidth()) } }
+        }
+    }
+
+    fun goTo(i: Int) = show(i.coerceIn(0, max(0, (activeSource?.pageCount ?: 1) - 1)), 0, animate = false)
+
+    // ------------------------------------------------------------------ math board
+
+    fun toggleBoard() {
+        persistInk()
+        boardMode = !boardMode
+        view?.resetZoom()
+        show(if (boardMode) boardPage else page, if (boardMode) 0 else step, animate = false)
+    }
+
+    fun addBoardPage() {
+        if (!boardMode) return
+        boardPages += 1; attachedBoard.pages = boardPages
+        show(boardPages - 1, 0, animate = false)
+    }
+
+    /** Standalone whiteboard lessons can grow too. */
+    fun addLessonBoardPage() = scope.launch {
+        val l = lesson ?: return@launch
+        val src = source as? BoardPageSource ?: return@launch
+        src.pages += 1
+        val updated = l.copy(boardPages = src.pages, pageCount = src.pages)
+        withContext(io) { app.db.lessons().update(updated) }
+        lesson = updated; pageCount = src.pages
+        show(src.pages - 1, 0, animate = false)
+    }
+
+    fun setBoardBackground(bg: BoardBackground) = scope.launch {
+        val l = lesson ?: return@launch
+        val src = source as? BoardPageSource ?: return@launch
+        src.background = bg
+        cache.evictAll()
+        withContext(io) { app.db.lessons().update(l.copy(boardBackground = bg.code)) }
+        lesson = l.copy(boardBackground = bg.code)
+        show(page, 0, animate = false)
+    }
+
+    // ------------------------------------------------------------------ ink + session
+
+    fun onInkChanged() {
+        val v = view ?: return
+        app.inkStore.schedule(lessonId, inkKey, v.ink.items)
+        refreshUndo()
+        saveSession()
+    }
+
+    fun refreshUndo() { canUndo = view?.ink?.canUndo == true; canRedo = view?.ink?.canRedo == true }
+
+    /** Queue the visible page's ink immediately (page change, pause). */
+    fun persistInk() {
+        val v = view ?: return
+        val key = inkPages.entries.firstOrNull { it.value === v.ink }?.key ?: return
+        app.inkStore.schedule(lessonId, key, v.ink.items, 0)
+    }
+
+    private fun saveSession() {
+        val row = SessionRow(lessonId = lessonId, page = page, step = step, active = true, boardMode = boardMode)
+        app.serial.execute { runCatching { app.db.session().put(row) } }
+    }
+
+    // ------------------------------------------------------------------ zoom tiles
+
+    fun onViewportChanged() {
+        tileJob?.cancel()
+        val v = view ?: return
+        val src = activeSource ?: return
+        if (v.zoom <= 1.05f) { v.setTile(null, RectF()); return }
+        tileJob = scope.launch {
+            delay(120)
+            val vis = v.visiblePageRect()
+            val ppu = v.pxPerUnit()
+            val full = (PAGE_UNITS * ppu).toInt()
+            if (full > 16000 || vis.isEmpty) return@launch
+            val i = activeIndex; val st = effectiveStep(src, i, step)
+            val bmp = withContext(render) {
+                runCatching { src.renderRegion(i, full, (vis.left * ppu).toInt(), (vis.top * ppu).toInt(), (vis.width() * ppu).toInt() + 1, (vis.height() * ppu).toInt() + 1, st) }.getOrNull()
+            } ?: return@launch
+            v.setTile(bmp, vis)
+        }
+    }
+
+    // ------------------------------------------------------------------ thumbnails
+
+    suspend fun thumbnail(i: Int): Bitmap? {
+        val src = source ?: return null
+        thumbs.get(i)?.let { return it }
+        return withContext(render) { runCatching { src.render(i, 360, Int.MAX_VALUE) }.getOrNull() }?.also { thumbs.put(i, it) }
+    }
+
+    private fun saveThumbnail(l: Lesson) = scope.launch(render) {
+        val f = File(app.filesDir, "thumbs/${l.id}.jpg")
+        if (f.exists()) return@launch
+        runCatching {
+            f.parentFile?.mkdirs()
+            val b = source?.render(0, 480, Int.MAX_VALUE) ?: return@launch
+            f.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        }
+    }
+
+    // ------------------------------------------------------------------ rendition switch
+
+    fun setUseRendition(use: Boolean) = scope.launch {
+        val l = lesson ?: return@launch
+        withContext(io) { app.db.lessons().update(l.copy(useRendition = use)) }
+        reopen()
+    }
+
+    fun reopen() {
+        persistInk(); app.inkStore.flush()
+        cache.evictAll(); thumbs.evictAll(); inkPages.clear()
+        open(page, 0)
+    }
+
+    val source0: PageSource? get() = source
+
+    fun close() {
+        persistInk()
+        app.inkStore.flush()
+        app.serial.execute { runCatching { app.db.session().end() } }
+        source?.close(); source = null
+        cache.evictAll(); thumbs.evictAll()
+    }
+}

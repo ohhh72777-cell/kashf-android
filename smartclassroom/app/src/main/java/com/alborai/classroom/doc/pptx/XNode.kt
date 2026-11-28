@@ -1,0 +1,126 @@
+package com.alborai.classroom.doc.pptx
+
+import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
+import java.io.InputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+
+/**
+ * Minimal immutable XML element. Element names are stored without their namespace prefix
+ * ("p:sp" -> "sp"); attribute names keep their prefix ("r:embed") because OOXML uses both
+ * "id" and "r:id" on the same element.
+ */
+class XNode(val name: String, val attrs: Map<String, String>, val children: List<XNode>, val text: String) {
+
+    fun attr(n: String): String? = attrs[n]
+    fun int(n: String): Int? = attrs[n]?.toIntOrNull()
+    fun long(n: String): Long? = attrs[n]?.toLongOrNull()
+    fun bool(n: String): Boolean? = attrs[n]?.let { it == "1" || it == "true" || it == "on" }
+
+    fun child(n: String): XNode? = children.firstOrNull { it.name == n }
+    fun all(n: String): List<XNode> = children.filter { it.name == n }
+    fun path(vararg names: String): XNode? {
+        var cur: XNode? = this
+        for (n in names) cur = cur?.child(n) ?: return null
+        return cur
+    }
+
+    /** Depth-first search for the first descendant (or self) with this name. */
+    fun find(n: String): XNode? {
+        if (name == n) return this
+        for (c in children) c.find(n)?.let { return it }
+        return null
+    }
+
+    fun findAll(n: String, out: MutableList<XNode> = ArrayList()): MutableList<XNode> {
+        if (name == n) out += this
+        for (c in children) c.findAll(n, out)
+        return out
+    }
+
+    companion object {
+        private val factory: XmlPullParserFactory by lazy {
+            XmlPullParserFactory.newInstance().apply { isNamespaceAware = false }
+        }
+
+        fun parse(input: InputStream): XNode {
+            val p = factory.newPullParser()
+            p.setInput(input, null)
+            val stack = ArrayList<Triple<String, Map<String, String>, Pair<MutableList<XNode>, StringBuilder>>>()
+            var root: XNode? = null
+            var ev = p.eventType
+            while (ev != XmlPullParser.END_DOCUMENT) {
+                when (ev) {
+                    XmlPullParser.START_TAG -> {
+                        val attrs = HashMap<String, String>(p.attributeCount * 2)
+                        for (i in 0 until p.attributeCount) attrs[p.getAttributeName(i)] = p.getAttributeValue(i)
+                        stack += Triple(local(p.name), attrs, ArrayList<XNode>() to StringBuilder())
+                    }
+                    XmlPullParser.TEXT -> stack.lastOrNull()?.third?.second?.append(p.text)
+                    XmlPullParser.END_TAG -> {
+                        val top = stack.removeAt(stack.size - 1)
+                        val node = XNode(top.first, top.second, top.third.first, top.third.second.toString())
+                        if (stack.isEmpty()) root = node else stack.last().third.first += node
+                    }
+                }
+                ev = p.next()
+            }
+            return root ?: throw IllegalArgumentException("empty xml")
+        }
+
+        private fun local(n: String): String { val i = n.indexOf(':'); return if (i >= 0) n.substring(i + 1) else n }
+    }
+}
+
+/** An OPC package (the PPTX zip) with relationship resolution. */
+class OpcPackage(private val zip: ZipFile) {
+    private val xmlCache = HashMap<String, XNode?>()
+    private val relCache = HashMap<String, Map<String, Rel>>()
+
+    data class Rel(val id: String, val type: String, val target: String, val external: Boolean)
+
+    fun exists(path: String) = zip.getEntry(path) != null
+    fun entry(path: String): ZipEntry? = zip.getEntry(path)
+    fun open(path: String): InputStream? = zip.getEntry(path)?.let { zip.getInputStream(it) }
+    fun bytes(path: String): ByteArray? = open(path)?.use { it.readBytes() }
+
+    @Synchronized
+    fun xml(path: String): XNode? = xmlCache.getOrPut(path) {
+        runCatching { open(path)?.use { XNode.parse(it) } }.getOrNull()
+    }
+
+    /** Relationships of part [path], keyed by r:id, targets resolved to absolute zip paths. */
+    @Synchronized
+    fun rels(path: String): Map<String, Rel> = relCache.getOrPut(path) {
+        val dir = path.substringBeforeLast('/', "")
+        val relPath = (if (dir.isEmpty()) "" else "$dir/") + "_rels/" + path.substringAfterLast('/') + ".rels"
+        val x = xml(relPath) ?: return@getOrPut emptyMap()
+        x.all("Relationship").associate { r ->
+            val ext = r.attr("TargetMode") == "External"
+            val t = r.attr("Target") ?: ""
+            val id = r.attr("Id") ?: ""
+            id to Rel(id, r.attr("Type") ?: "", if (ext) t else resolve(dir, t), ext)
+        }
+    }
+
+    fun relOfType(path: String, typeSuffix: String): Rel? = rels(path).values.firstOrNull { it.type.endsWith(typeSuffix) }
+
+    fun close() = runCatching { zip.close() }
+
+    companion object {
+        fun resolve(baseDir: String, target: String): String {
+            if (target.startsWith("/")) return target.removePrefix("/")
+            val parts = ArrayList<String>()
+            if (baseDir.isNotEmpty()) parts.addAll(baseDir.split('/'))
+            for (seg in target.split('/')) {
+                when (seg) {
+                    ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.size - 1)
+                    ".", "" -> {}
+                    else -> parts += seg
+                }
+            }
+            return parts.joinToString("/")
+        }
+    }
+}
