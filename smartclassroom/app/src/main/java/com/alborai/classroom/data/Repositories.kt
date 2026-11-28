@@ -62,6 +62,21 @@ class LibraryRepository(private val context: Context, val db: AppDatabase) {
         ImportResult(lesson.copy(id = id), false)
     }
 
+    /** Library card picture: first page, rendered once. Failures are ignored (the card shows an icon). */
+    fun makeThumbnail(l: Lesson, fonts: com.alborai.classroom.doc.pptx.FontProvider) {
+        val f = File(context.filesDir, "thumbs/${l.id}.jpg")
+        if (f.exists() || l.filePath == null) return
+        runCatching {
+            val src = if (l.type == LessonType.PDF) com.alborai.classroom.doc.PdfPageSource(File(l.filePath))
+                else com.alborai.classroom.doc.pptx.PptxPageSource(File(l.filePath), fonts)
+            try {
+                val b = src.render(0, 480, Int.MAX_VALUE)
+                f.parentFile?.mkdirs()
+                f.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }
+            } finally { src.close() }
+        }
+    }
+
     /** Links a PDF exported from PowerPoint to a PPTX lesson (exact look; ink stays per slide). */
     suspend fun attachRendition(lessonId: Long, uri: Uri): Lesson = withContext(Dispatchers.IO) {
         val l = requireNotNull(db.lessons().get(lessonId))

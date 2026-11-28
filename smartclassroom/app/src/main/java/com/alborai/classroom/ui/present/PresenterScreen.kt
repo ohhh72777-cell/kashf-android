@@ -278,7 +278,7 @@ fun PresenterScreen(app: App, lessonId: Long, startPage: Int?, startStep: Int, s
 
         // ------------------------------------------------ side toolbar
         val toolbarAlign = if (settings.toolbarOnLeft) Alignment.CenterEnd else Alignment.CenterStart // RTL: Start = right
-        Row(Modifier.align(toolbarAlign).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.align(toolbarAlign).padding(start = 10.dp, end = 10.dp, top = 72.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(color = AB.ToolbarBg, shape = RoundedCornerShape(20.dp), shadowElevation = 6.dp) {
                 Column(
                     Modifier.padding(6.dp).verticalScroll(rememberScrollState()),
@@ -362,7 +362,7 @@ fun PresenterScreen(app: App, lessonId: Long, startPage: Int?, startStep: Int, s
                     val total = if (c.boardMode) c.boardPages else c.pageCount
                     val cur = (if (c.boardMode) c.boardPage else c.page) + 1
                     Column(Modifier.width(150.dp).clickable { dialog = PDialog.GoTo }.testTag("counter"), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("$cur / $total", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                        Text("$cur من $total", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                         if (c.steps > 0) Text("خطوة ${c.step} من ${c.steps}", color = AB.Accent, style = MaterialTheme.typography.labelMedium)
                     }
                     BigNav(Icons.AutoMirrored.Filled.NavigateNext, "التالي", "next") { c.next() }
@@ -436,11 +436,11 @@ private fun ToolBtn(icon: ImageVector, label: String, selected: Boolean, tag: St
     Column(
         Modifier.width(78.dp).clip(RoundedCornerShape(14.dp))
             .background(if (selected) AB.Accent.copy(alpha = 0.25f) else Color.Transparent)
-            .clickable(enabled = enabled, onClick = onClick).padding(vertical = 6.dp).testTag(tag),
+            .clickable(enabled = enabled, onClick = onClick).padding(vertical = 4.dp).testTag(tag),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box {
-            Icon(icon, label, tint = if (!enabled) Color.White.copy(alpha = 0.3f) else if (selected) AB.Accent else Color.White, modifier = Modifier.size(30.dp))
+            Icon(icon, label, tint = if (!enabled) Color.White.copy(alpha = 0.3f) else if (selected) AB.Accent else Color.White, modifier = Modifier.size(28.dp))
             if (dot != null) Box(Modifier.align(Alignment.BottomEnd).size(10.dp).clip(CircleShape).background(dot).border(1.dp, Color.White, CircleShape))
         }
         Text(label, color = Color.White.copy(alpha = if (enabled) 0.9f else 0.3f), fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)

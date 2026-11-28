@@ -138,6 +138,7 @@ fun HomeScreen(
             try {
                 val r = app.library.import(u, if (section == Section.FOLDERS) folderId else null)
                 last = r.lesson
+                withContext(Dispatchers.Default) { app.library.makeThumbnail(r.lesson, app.fonts) }
                 if (r.alreadyExisted) snack.showSnackbar("«${r.lesson.title}» موجود بالفعل في المكتبة — تم فتح النسخة المحفوظة مع شرحك.")
             } catch (e: Exception) {
                 snack.showSnackbar("تعذر استيراد الملف: ${e.message ?: ""}")

@@ -42,7 +42,7 @@ class KillRecoveryTest {
         val (id, n) = marker.readText().split(",").map { it.trim().toLong() }
         T.launch() // plain launch, as after a power cut: auto-resume must reopen the class
         T.waitBoardReady()
-        assertNotNull("presenter resumed on slide 4", T.device.wait(Until.findObject(By.text("4 / 7")), 10_000))
+        assertNotNull("presenter resumed on slide 4", T.device.wait(Until.findObject(By.text("4 من 7")), 10_000))
         val restored = T.bg { T.app.inkStore.load(id, 3) }.size
         T.shot("kill-B-restored")
         T.log("- kill المرحلة ب: التطبيق عاد تلقائيًا للشريحة 4، الخطوط المستعادة = $restored من $n")

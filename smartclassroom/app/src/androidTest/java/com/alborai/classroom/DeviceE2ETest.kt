@@ -221,7 +221,7 @@ class DeviceE2ETest {
         T.log("- t10 سبورة رياضيات + مسطرة + منقلة + رسم دائرة: عناصر محفوظة = ${items.size}")
         assertTrue(items.any { it.kind == InkKind.SHAPE })
         T.click("add_page"); SystemClock.sleep(800)
-        assertNotNull(T.device.findObject(By.text("2 / 2")))
+        assertNotNull(T.device.findObject(By.text("2 من 2")))
         T.click("close")
     }
 
