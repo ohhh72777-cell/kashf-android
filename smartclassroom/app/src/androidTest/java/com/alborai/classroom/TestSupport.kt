@@ -68,7 +68,7 @@ object T {
         val end = SystemClock.uptimeMillis() + ms
         while (SystemClock.uptimeMillis() < end) {
             val b = board()
-            if (b != null && b.width > 0) { SystemClock.sleep(800); return b }
+            if (b != null && b.width > 0 && b.hasPage) { SystemClock.sleep(500); return b }
             SystemClock.sleep(100)
         }
         throw AssertionError("board not ready")

@@ -243,9 +243,14 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
 
     // ------------------------------------------------------------------ ink + session
 
+    /** The saved-page key of the ink the view is showing (by identity, never by the current index:
+     *  during a page change the index moves before the new page's ink is attached). */
+    private fun keyOfViewInk(): Int? { val v = view ?: return null; return inkPages.entries.firstOrNull { it.value === v.ink }?.key }
+
     fun onInkChanged() {
         val v = view ?: return
-        app.inkStore.schedule(lessonId, inkKey, v.ink.items)
+        val key = keyOfViewInk() ?: return
+        app.inkStore.schedule(lessonId, key, v.ink.items)
         refreshUndo()
         saveSession()
     }
@@ -255,7 +260,7 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
     /** Queue the visible page's ink immediately (page change, pause). */
     fun persistInk() {
         val v = view ?: return
-        val key = inkPages.entries.firstOrNull { it.value === v.ink }?.key ?: return
+        val key = keyOfViewInk() ?: return
         app.inkStore.schedule(lessonId, key, v.ink.items, 0)
     }
 

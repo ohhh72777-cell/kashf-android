@@ -91,6 +91,8 @@ class BoardView(context: Context, mathTypeface: Typeface?) : View(context) {
     var aspect = 16f / 9f; private set
     val pageHeightUnits get() = PAGE_UNITS / aspect
     var ink = InkPage(); private set
+    /** True once a real page (with its saved ink) has been attached. */
+    var hasPage = false; private set
     val revealed = HashSet<Long>()
     private val inkRenderer = InkRenderer(mathTypeface)
     private var inkNode: RenderNode? = if (Build.VERSION.SDK_INT >= 29) RenderNode("ink") else null
@@ -177,6 +179,7 @@ class BoardView(context: Context, mathTypeface: Typeface?) : View(context) {
             cancelActive(); clearSelection(); revealed.clear()
             this.ink = ink
         }
+        hasPage = true
         if (!sameGeometry) { this.aspect = aspect; layoutPage(); vp.reset(); updateMatrices() }
         inkNodeVersion = -1
         invalidate()
@@ -467,6 +470,8 @@ class BoardView(context: Context, mathTypeface: Typeface?) : View(context) {
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(ev: MotionEvent): Boolean {
+        // Until the page is shown, the ink page is a placeholder: writing now would be lost.
+        if (!hasPage) return true
         val action = ev.actionMasked
         if (action == MotionEvent.ACTION_DOWN && (tool.draws || tool == Tool.ERASER || tool == Tool.STROKE_ERASER || tool == Tool.LASER)) {
             requestUnbufferedDispatch(ev) // deliver stylus/finger samples immediately, not per frame
