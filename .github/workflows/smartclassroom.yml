@@ -28,7 +28,8 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
       - name: Unit + rendering tests (JVM / Robolectric)
-        run: ./gradlew --no-daemon :app:testDebugUnitTest
+        # Retry once: Maven Central sometimes rate-limits shared CI runners while downloading.
+        run: ./gradlew --no-daemon :app:testDebugUnitTest || (sleep 30 && ./gradlew --no-daemon :app:testDebugUnitTest)
       - name: Build APKs
         env:
           AB_KEYSTORE_PASSWORD: ${{ secrets.AB_KEYSTORE_PASSWORD }}
