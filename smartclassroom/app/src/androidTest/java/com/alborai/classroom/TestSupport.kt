@@ -48,9 +48,12 @@ object T {
 
     fun click(res: String) { waitRes(res).click(); device.waitForIdle(); SystemClock.sleep(300) }
 
+    /** Must run on the main thread. */
+    private fun resumedActivity(): Activity? = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull()
+
     fun activity(): Activity? {
         var a: Activity? = null
-        inst.runOnMainSync { a = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull() }
+        inst.runOnMainSync { a = resumedActivity() }
         return a
     }
 
@@ -58,7 +61,7 @@ object T {
         var found: BoardView? = null
         inst.runOnMainSync {
             fun walk(v: View) { if (v is BoardView) found = v else if (v is ViewGroup) for (k in 0 until v.childCount) walk(v.getChildAt(k)) }
-            activity()?.window?.decorView?.let { walk(it) }
+            resumedActivity()?.window?.decorView?.let { walk(it) }
         }
         return found
     }
