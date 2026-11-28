@@ -243,9 +243,13 @@ class DeviceE2ETest {
     @Test fun t12_selfTestScreenAndTouchProbe() {
         T.launch()
         T.click("settings")
-        // The button sits low in the settings dialog: scroll it into view first.
-        runCatching { androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().scrollable(true))
-            .scrollIntoView(androidx.test.uiautomator.UiSelector().resourceId("open_selftest")) }
+        // The button sits low in the settings dialog: swipe the dialog up until it is visible.
+        T.waitRes("settings_close")
+        for (k in 0 until 8) {
+            if (T.device.findObject(By.res("open_selftest")) != null) break
+            val w = T.device.displayWidth; val h = T.device.displayHeight
+            T.device.swipe(w / 2, h * 3 / 4, w / 2, h / 4, 25); SystemClock.sleep(400)
+        }
         T.click("open_selftest")
         T.click("selftest_run")
         assertNotNull(T.device.wait(androidx.test.uiautomator.Until.findObject(By.res("selftest_verdict")), 60_000))

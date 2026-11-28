@@ -89,7 +89,12 @@ dependencies {
     ksp("androidx.room:room-compiler:2.8.3")
 
     implementation("androidx.input:input-motionprediction:1.0.1")
-    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0") {
+        // BouncyCastle is only used by PdfBox for encrypted/signed PDFs. The app refuses
+        // password-protected PDFs, and BouncyCastle 1.72 has known vulnerabilities (OSV scan):
+        // keep it out of the app entirely.
+        exclude(group = "org.bouncycastle")
+    }
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("androidx.compose.ui:ui-test-junit4")

@@ -31,6 +31,13 @@ class PdfAndExportTest {
         assertTrue(s.search("غير موجود").isEmpty())
     }
 
+    @Test fun encryptedOrBrokenPdfSearchFailsGracefully() {
+        // BouncyCastle is excluded on purpose: encrypted PDFs must give "no results", not a crash.
+        assertTrue(PdfTextSearch(ctx, fixture("hostile/encrypted.pdf")).search("marker").isEmpty())
+        assertTrue(PdfTextSearch(ctx, fixture("corrupt.pptx")).search("x").isEmpty())
+        // (That BouncyCastle is absent from the shipped APK is checked on the release APK in CI.)
+    }
+
     @Test fun arabicNormalisation() {
         assertEquals(PdfTextSearch.normalize("المعادلة"), PdfTextSearch.normalize("المعادله"))
         assertEquals(PdfTextSearch.normalize("أُسّ"), PdfTextSearch.normalize("اس"))

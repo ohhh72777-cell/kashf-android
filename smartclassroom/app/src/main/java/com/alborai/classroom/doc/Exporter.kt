@@ -73,12 +73,29 @@ class PdfTextSearch(context: Context, private val file: File) {
         return out
     }
 
-    private fun load(): List<String> = PDDocument.load(file).use { d ->
-        val st = PDFTextStripper()
-        (1..d.numberOfPages).map { p -> st.startPage = p; st.endPage = p; runCatching { st.getText(d) }.getOrDefault("") }
+    /**
+     * Page texts. Encrypted PDFs (BouncyCastle is deliberately not bundled) and broken files give
+     * an empty result instead of an error; at most [MAX_PAGES] pages and [MAX_CHARS] per page.
+     */
+    private fun load(): List<String> = try {
+        PDDocument.load(file, com.tom_roush.pdfbox.io.MemoryUsageSetting.setupTempFileOnly()).use { d ->
+            if (d.isEncrypted) return emptyList()
+            val st = PDFTextStripper()
+            (1..minOf(d.numberOfPages, MAX_PAGES)).map { p ->
+                st.startPage = p; st.endPage = p
+                runCatching { st.getText(d).take(MAX_CHARS) }.getOrDefault("")
+            }
+        }
+    } catch (t: Throwable) {
+        if (t is OutOfMemoryError) System.gc()
+        android.util.Log.w("PdfTextSearch", "cannot read text: ${t.javaClass.simpleName}")
+        emptyList()
     }
 
     companion object {
+        const val MAX_PAGES = 3000
+        const val MAX_CHARS = 200_000
+
         fun normalize(s: String): String {
             val n = Normalizer.normalize(s, Normalizer.Form.NFKC) // presentation forms -> base letters
             val sb = StringBuilder(n.length)

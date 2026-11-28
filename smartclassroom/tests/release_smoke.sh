@@ -15,11 +15,10 @@ BADGING=$("$BT/aapt2" dump badging "$APK")
 if echo "$BADGING" | grep -q "android.permission.INTERNET"; then bad "الإنترنت" "يطلب صلاحية INTERNET"; else ok "الإنترنت" "لا يطلب صلاحية INTERNET"; fi
 PERMS=$(echo "$BADGING" | grep "uses-permission" | sed "s/uses-permission: name='\(.*\)'/\1/" | tr '\n' ' ')
 ok "الصلاحيات" "${PERMS:-لا شيء}"
-XML=$("$BT/aapt2" dump xmltree --file AndroidManifest.xml "$APK")
-if echo "$XML" | grep -q "debuggable(0x0101000f)=(type 0x12)0xffffffff"; then bad "قابلية التصحيح" "النسخة debuggable"; else ok "قابلية التصحيح" "غير قابلة للتصحيح (debuggable=false)"; fi
-if echo "$XML" | grep -q "allowBackup(0x01010280)=(type 0x12)0x0"; then ok "نسخ adb الاحتياطي" "allowBackup=false (لا يمكن سحب البيانات عبر adb backup)"; else bad "نسخ adb الاحتياطي" "allowBackup ليس false"; fi
-EXPORTED=$(echo "$XML" | grep -B3 "exported(0x01010010)=(type 0x12)0xffffffff" | grep -oE 'name\(0x01010003\)="[^"]+"' | sed 's/.*="//;s/"//' | tr '\n' ' ')
-ok "المكونات المكشوفة للتطبيقات الأخرى" "${EXPORTED:-لا شيء}"
+# Manifest audit (parser; verified to fail on a debug APK): debuggable, allowBackup, exported components.
+if "$BT/aapt2" dump xmltree --file AndroidManifest.xml "$APK" | python3 tools/manifest_audit.py >> "$R"; then :; else FAIL=$((FAIL+1)); fi
+DEXD=$(mktemp -d); unzip -q -o "$APK" 'classes*.dex' -d "$DEXD"
+if for f in "$DEXD"/classes*.dex; do "$BT/dexdump" "$f" | grep "Class descriptor"; done | grep -q bouncycastle; then bad "مكتبات بها ثغرات" "BouncyCastle موجودة داخل APK"; else ok "مكتبات بها ثغرات" "BouncyCastle 1.72 (12 ثغرة معروفة) غير موجودة داخل APK"; fi
 SIZE=$(( $(stat -c %s "$APK") / 1024 / 1024 ))
 ok "حجم الملف" "$SIZE MB"
 
@@ -28,9 +27,15 @@ adb uninstall $PKG >/dev/null 2>&1; adb uninstall $PKG.test >/dev/null 2>&1
 if adb install -r "$APK" | grep -q Success; then ok "التثبيت" "تم تثبيت نسخة الإصدار"; else bad "التثبيت" "فشل التثبيت"; fi
 adb logcat -c
 # Release builds must ignore the test-only "open lesson by id" extra (other apps cannot drive the presenter).
-adb shell am start -W -n $PKG/.MainActivity --el lesson_id 1 >/dev/null 2>&1; sleep 4
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/release-home.xml" >/dev/null 2>&1
-if grep -q 'resource-id="open_file"' "$OUT/release-home.xml" 2>/dev/null; then ok "تشغيل الواجهة" "الشاشة الرئيسية ظهرت، والأمر الخارجي lesson_id تم تجاهله"; else bad "تشغيل الواجهة" "لم تظهر الشاشة الرئيسية"; fi
+adb shell am start -W -n $PKG/.MainActivity --el lesson_id 1 >/dev/null 2>&1
+HOME_OK=0
+for i in 1 2 3 4 5 6; do
+  sleep 3
+  adb shell uiautomator dump /sdcard/ui.xml > "$OUT/uidump.log" 2>&1; adb pull /sdcard/ui.xml "$OUT/release-home.xml" >/dev/null 2>&1
+  if grep -q 'resource-id="open_file"' "$OUT/release-home.xml" 2>/dev/null; then HOME_OK=1; break; fi
+done
+if [ $HOME_OK = 1 ]; then ok "تشغيل الواجهة" "الشاشة الرئيسية ظهرت، والأمر الخارجي lesson_id تم تجاهله"
+else bad "تشغيل الواجهة" "لم تظهر الشاشة الرئيسية"; echo "--- uiautomator:"; cat "$OUT/uidump.log"; echo "--- resource ids:"; grep -o 'resource-id="[^"]*"' "$OUT/release-home.xml" | sort -u | head -20; echo "--- focus:"; adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" | head -3; fi
 adb shell screencap -p /sdcard/release-home.png; adb pull /sdcard/release-home.png "$OUT/" >/dev/null 2>&1
 adb shell am force-stop $PKG
 # Built-in device check (PPTX engine, PDF + PdfBox search under R8, storage, backup, memory).
