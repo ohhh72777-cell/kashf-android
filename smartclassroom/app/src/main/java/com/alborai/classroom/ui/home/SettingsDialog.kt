@@ -24,14 +24,44 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.alborai.classroom.BuildConfig
-import com.alborai.classroom.Settings
+import kotlinx.coroutines.launch
 import com.alborai.classroom.ui.theme.AB
 
 @Composable
-fun SettingsDialog(s: Settings, onDismiss: () -> Unit, onUiScale: (Float) -> Unit) {
+fun SettingsDialog(app: com.alborai.classroom.App, onDismiss: () -> Unit, onUiScale: (Float) -> Unit, onSelfTest: () -> Unit) {
+    val s = app.settings
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var backupMsg by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var staged by remember { mutableStateOf<com.alborai.classroom.data.BackupManager.Staged?>(null) }
+    val exporter = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) { busy = true; scope.launch {
+            backupMsg = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    app.inkStore.flush()
+                    ctx.contentResolver.openOutputStream(uri)!!.use { app.backups.export(app.db, it, BuildConfig.VERSION_NAME) }
+                    "✓ تم حفظ النسخة الاحتياطية. احتفظ بها على فلاشة أو كمبيوتر."
+                }.getOrElse { "✗ تعذر حفظ النسخة الاحتياطية: ${it.message}" }
+            }; busy = false } }
+    }
+    val restorer = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) { busy = true; scope.launch {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { ctx.contentResolver.openInputStream(uri)!!.use { app.backups.stage(it) } }
+            }.fold({ staged = it }, { backupMsg = "✗ ${it.message}" }); busy = false } }
+    }
     var tick by remember { mutableStateOf(0) }
     @Suppress("UNUSED_EXPRESSION") tick
     fun toggle(block: () -> Unit) { block(); tick++ }
+    staged?.let { st ->
+        RestoreConfirm(st, onCancel = { st.dir.deleteRecursively(); staged = null }) {
+            app.inkStore.flush()
+            app.db.close()
+            runCatching { app.backups.apply(st) }.onFailure { backupMsg = "✗ ${it.message}" }
+            app.restart()
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss, modifier = Modifier.testTag("settings_close")) { Text("تم") } },
@@ -54,6 +84,25 @@ fun SettingsDialog(s: Settings, onDismiss: () -> Unit, onUiScale: (Float) -> Uni
                         FilterChip(s.uiScale == v, { toggle { s.uiScale = v; onUiScale(v) } }, { Text(n) }, Modifier.padding(end = 8.dp))
                     }
                 }
+                Section("النسخ الاحتياطي")
+                Text("كل الدروس والشرح محفوظة على هذا الجهاز فقط. حذف التطبيق أو مسح بياناته يحذفها. احفظ نسخة احتياطية على فلاشة كل أسبوع.",
+                    color = AB.Muted, style = MaterialTheme.typography.bodySmall)
+                val last = app.backups.lastAutoBackup()
+                Text("آخر نسخة تلقائية داخل الجهاز: " + (last?.name?.removePrefix("auto-")?.removeSuffix(".db")?.let { "${it.take(4)}/${it.substring(4, 6)}/${it.takeLast(2)}" } ?: "لا يوجد بعد"),
+                    style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.padding(vertical = 6.dp)) {
+                    androidx.compose.material3.Button(enabled = !busy, onClick = {
+                        exporter.launch("البرعي-نسخة-احتياطية-" + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) + ".zip")
+                    }, modifier = Modifier.testTag("backup_export")) { Text("حفظ نسخة احتياطية…") }
+                    Spacer(Modifier.width(10.dp))
+                    androidx.compose.material3.OutlinedButton(enabled = !busy, onClick = { restorer.launch(arrayOf("application/zip", "application/octet-stream")) },
+                        modifier = Modifier.testTag("backup_restore")) { Text("استعادة من نسخة احتياطية…") }
+                }
+                if (busy) Text("جارٍ العمل…", color = AB.Primary)
+                backupMsg?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                Section("فحص الجهاز")
+                Text("يقيس سرعة العرض والحفظ واللمس على هذه السبورة ويكتب تقريرًا يمكن إرساله.", color = AB.Muted, style = MaterialTheme.typography.bodySmall)
+                androidx.compose.material3.OutlinedButton(onClick = onSelfTest, modifier = Modifier.padding(vertical = 6.dp).testTag("open_selftest")) { Text("تشغيل فحص الجهاز") }
                 Section("حول التطبيق")
                 Text("Al Borai Smart Classroom — الإصدار ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium)
                 Text("كل البيانات محفوظة على هذا الجهاز فقط. لا يحتاج التطبيق إلى إنترنت أو حساب.", color = AB.Muted, style = MaterialTheme.typography.bodySmall)
@@ -76,4 +125,16 @@ fun SettingsDialog(s: Settings, onDismiss: () -> Unit, onUiScale: (Float) -> Uni
         Spacer(Modifier.width(12.dp))
         Switch(value, onChange)
     }
+}
+
+@Composable
+private fun RestoreConfirm(st: com.alborai.classroom.data.BackupManager.Staged, onCancel: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("استعادة النسخة الاحتياطية؟") },
+        text = { Text("النسخة بتاريخ ${st.created}: ${st.lessons} درس، ${st.inkPages} صفحة بها شرح.\n\n" +
+            "ستحل محل المكتبة الحالية بالكامل. تُحفظ المكتبة الحالية تلقائيًا قبل الاستعادة داخل الجهاز. سيُعاد تشغيل التطبيق.") },
+        confirmButton = { androidx.compose.material3.Button(onClick = onConfirm, modifier = Modifier.testTag("restore_ok")) { Text("استعادة") } },
+        dismissButton = { TextButton(onClick = onCancel) { Text("إلغاء") } },
+    )
 }

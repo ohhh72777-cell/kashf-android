@@ -14,6 +14,7 @@ class App : Application() {
     lateinit var inkStore: InkStore; private set
     lateinit var fonts: AppFonts; private set
     lateinit var settings: Settings; private set
+    lateinit var backups: com.alborai.classroom.data.BackupManager; private set
     /** Serial executor for small DB writes whose order matters (session state). */
     val serial: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newSingleThreadExecutor()
 
@@ -24,6 +25,9 @@ class App : Application() {
         inkStore = InkStore(db)
         fonts = AppFonts(this)
         settings = Settings(this)
+        backups = com.alborai.classroom.data.BackupManager(this)
+        // One consistent copy of the database per day, inside the app (protects against corruption).
+        serial.execute { runCatching { backups.autoBackup(db) } }
         // Last line of defence: if anything crashes, write pending ink before the process dies.
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
@@ -31,6 +35,13 @@ class App : Application() {
             runCatching { inkStore.flush() }
             previous?.uncaughtException(t, e)
         }
+    }
+
+    /** Restarts the app process (after a restore replaced the database). */
+    fun restart() {
+        val launch = packageManager.getLaunchIntentForPackage(packageName) ?: return
+        startActivity(android.content.Intent.makeRestartActivityTask(launch.component))
+        Runtime.getRuntime().exit(0)
     }
 
     companion object {

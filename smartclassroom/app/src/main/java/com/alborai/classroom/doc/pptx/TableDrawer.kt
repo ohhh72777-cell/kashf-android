@@ -7,6 +7,9 @@ import android.graphics.RectF
 import kotlin.math.max
 
 /** Draws a:tbl tables: grid, merges, RTL tables, explicit cell formatting and table styles. */
+private const val MAX_COLS = 60
+private const val MAX_ROWS = 200
+
 internal class TableDrawer(
     private val r: PptxRenderer,
     private val s: SlideInfo,
@@ -23,8 +26,18 @@ internal class TableDrawer(
         val flag = { n: String -> tblPr?.bool(n) == true }
         val styleId = tblPr?.child("tableStyleId")?.text?.trim()
         val style = styleId?.let { doc.tableStyle(it) ?: BuiltInTableStyles.get(it) }
-        val cols = tbl.child("tblGrid")?.all("gridCol")?.map { (it.long("w") ?: 0L) * scale } ?: return
-        val rows = tbl.all("tr")
+        // Bounded work: at most MAX_COLS columns, and rows only until the table leaves the slide.
+        val cols = tbl.child("tblGrid")?.all("gridCol")?.take(MAX_COLS)?.map { ((it.long("w") ?: 0L) * scale).coerceIn(0f, 100_000f) } ?: return
+        val slideBottom = c.height.toFloat().coerceAtLeast(1f) * 2
+        val allRows = tbl.all("tr")
+        val rows = ArrayList<XNode>()
+        run {
+            var y = box.top
+            for (tr in allRows) {
+                if (rows.size >= MAX_ROWS || y > slideBottom) break
+                rows += tr; y += (tr.long("h") ?: 0L) * scale
+            }
+        }
         if (cols.isEmpty() || rows.isEmpty()) return
 
         // Column x positions (mirrored for RTL tables: first column on the right).
@@ -39,7 +52,8 @@ internal class TableDrawer(
         for ((ri, tr) in rows.withIndex()) {
             var ci = 0
             for (tc in tr.all("tc")) {
-                val span = tc.int("gridSpan") ?: 1
+                if (ci >= cols.size) break
+                val span = (tc.int("gridSpan") ?: 1).coerceIn(1, cols.size)
                 if (tc.bool("hMerge") != true && tc.bool("vMerge") != true && (tc.int("rowSpan") ?: 1) == 1) {
                     val (x0, x1) = cellX(ci.coerceAtMost(cols.size - 1), span)
                     tc.child("txBody")?.let { rowH[ri] = max(rowH[ri], r.measureCell(it, s, scale, x1 - x0, tc.child("tcPr"))) }
@@ -48,14 +62,14 @@ internal class TableDrawer(
             }
         }
         val rowY = FloatArray(rows.size + 1)
-        for (i in rows.indices) rowY[i + 1] = rowY[i] + rowH[i]
+        for (i in rows.indices) rowY[i + 1] = rowY[i] + rowH[i].coerceIn(0f, 100_000f)
 
         for ((ri, tr) in rows.withIndex()) {
             for ((ci, tc) in tr.all("tc").withIndex()) {
                 if (ci >= cols.size) break
                 if (tc.bool("hMerge") == true || tc.bool("vMerge") == true) continue
-                val span = tc.int("gridSpan") ?: 1
-                val rspan = tc.int("rowSpan") ?: 1
+                val span = (tc.int("gridSpan") ?: 1).coerceIn(1, cols.size)
+                val rspan = (tc.int("rowSpan") ?: 1).coerceIn(1, rows.size)
                 val (x0, x1) = cellX(ci, span)
                 val rect = RectF(x0, box.top + rowY[ri], x1, box.top + rowY[minOf(rows.size, ri + rspan)])
                 val layers = layersFor(style, ri, ci, rows.size, cols.size, flag)

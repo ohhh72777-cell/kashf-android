@@ -48,12 +48,19 @@ class PptxDocument(file: File) {
             throw UnsupportedFileException("لم أجد محتوى العرض داخل الملف", "احفظ الملف من PowerPoint مرة أخرى بصيغة PPTX.")
         }
         val sz = pres.child("sldSz")
-        slideCx = sz?.long("cx") ?: 12192000L
-        slideCy = sz?.long("cy") ?: 6858000L
+        var cx = sz?.long("cx") ?: 12192000L
+        var cy = sz?.long("cy") ?: 6858000L
+        if (cx <= 0 || cy <= 0 || cx > 51206400L * 10 || cy > 51206400L * 10) { cx = 12192000L; cy = 6858000L
+            issues += CompatIssue(null, "مقاس الشرائح", "مقاس الشرائح في الملف غير صالح؛ عُرضت بمقاس 16:9.", CompatIssue.Severity.WARNING) }
+        // Aspect ratios outside 1:4..4:1 are never real slides; clamp so a page bitmap stays bounded.
+        val ratio = cx.toDouble() / cy
+        if (ratio > 4.0) cy = cx / 4 else if (ratio < 0.25) cy = cx * 4
+        slideCx = cx; slideCy = cy
         defaultTextStyle = pres.child("defaultTextStyle")
         val rels = pkg.rels(presPath)
         val ids = pres.child("sldIdLst")?.all("sldId") ?: emptyList()
-        for (sid in ids) {
+        if (ids.size > MAX_SLIDES) issues += CompatIssue(null, "عدد الشرائح", "الملف يذكر ${ids.size} شريحة؛ تُعرض أول $MAX_SLIDES فقط.", CompatIssue.Severity.WARNING)
+        for (sid in ids.take(MAX_SLIDES)) {
             val rel = rels[sid.attr("r:id")] ?: continue
             val sx = pkg.xml(rel.target)
             if (sx == null) {
@@ -69,6 +76,14 @@ class PptxDocument(file: File) {
             throw UnsupportedFileException("العرض لا يحتوي على شرائح قابلة للعرض", "تأكد أن الملف ليس فارغًا وأن الشرائح غير مخفية.")
         }
         scanCompatibility()
+        if (pkg.refusedParts.isNotEmpty()) issues += CompatIssue(null, "أجزاء مرفوضة لأسباب أمان",
+            "${pkg.refusedParts.size} جزء من الملف تجاوز حدود الأمان (حجم أو تعقيد غير طبيعي) ولم يُقرأ.", CompatIssue.Severity.WARNING)
+    }
+
+    companion object {
+        const val MAX_SLIDES = 2000
+        /** Elements drawn per slide; real slides have a few hundred at most. */
+        const val MAX_ELEMENTS_PER_SLIDE = 20_000
     }
 
     private fun checkSignature(file: File) {
@@ -152,6 +167,8 @@ class PptxDocument(file: File) {
         for (s in slides) {
             if (s.steps > 0) animatedSlides++
             val tree = s.xml.find("spTree") ?: continue
+            val count = tree.findAll("sp").size + tree.findAll("pic").size + tree.findAll("cxnSp").size
+            if (count > MAX_ELEMENTS_PER_SLIDE) issues += CompatIssue(s.index, "عدد العناصر", "الشريحة بها $count عنصرًا؛ يُرسم أول $MAX_ELEMENTS_PER_SLIDE فقط.", CompatIssue.Severity.WARNING)
             val equations = tree.findAll("AlternateContent").count { ac -> ac.find("oMath") != null || ac.find("oMathPara") != null }
             if (equations > 0) issues += CompatIssue(s.index, "معادلات", "$equations معادلة تُعرض من الصورة التي حفظها PowerPoint لها (دقة جيدة، لكن لا يمكن تعديلها).", CompatIssue.Severity.INFO)
             for (gf in tree.findAll("graphicFrame")) {

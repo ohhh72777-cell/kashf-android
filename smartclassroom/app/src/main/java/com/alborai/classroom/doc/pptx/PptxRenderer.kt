@@ -36,6 +36,12 @@ class PptxRenderer(private val doc: PptxDocument, private val fonts: FontProvide
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
+    companion object {
+        const val MAX_GROUP_DEPTH = 32
+        const val MAX_IMAGE_SIDE = 4096
+        const val MAX_IMAGE_PIXELS = 16L * 1024 * 1024
+    }
+
     /** Linear EMU -> EMU transform for nested groups (x' = ax*x + bx). */
     private data class Xf(val ax: Float, val bx: Float, val ay: Float, val by: Float)
 
@@ -47,6 +53,9 @@ class PptxRenderer(private val doc: PptxDocument, private val fonts: FontProvide
         val xf: Xf,
         val scale: Float,
         val hidden: Set<String>,
+        val depth: Int = 0,
+        /** Elements left to draw on this slide (shared by all nested contexts). */
+        val budget: IntArray = intArrayOf(PptxDocument.MAX_ELEMENTS_PER_SLIDE),
     )
     enum class Level { MASTER, LAYOUT, SLIDE }
 
@@ -104,6 +113,8 @@ class PptxRenderer(private val doc: PptxDocument, private val fonts: FontProvide
     }
 
     private fun drawElement(n: XNode, ctx: Ctx, c: Canvas) {
+        if (ctx.budget[0] <= 0) return
+        ctx.budget[0]--
         try {
             when (n.name) {
                 "sp", "cxnSp" -> drawShape(n, ctx, c)
@@ -125,6 +136,7 @@ class PptxRenderer(private val doc: PptxDocument, private val fonts: FontProvide
 
     private fun drawGroup(g: XNode, ctx: Ctx, c: Canvas) {
         if (shapeId(g) in ctx.hidden) return
+        if (ctx.depth >= MAX_GROUP_DEPTH) return // real decks nest a handful of levels
         val x = g.child("grpSpPr")?.child("xfrm")
         val off = x?.child("off"); val ext = x?.child("ext"); val chOff = x?.child("chOff"); val chExt = x?.child("chExt")
         var xf = ctx.xf
@@ -141,7 +153,7 @@ class PptxRenderer(private val doc: PptxDocument, private val fonts: FontProvide
             val r = boxPx(off, ext, ctx)
             c.rotate(rot, r.centerX(), r.centerY())
         }
-        val inner = Ctx(ctx.slide, ctx.part, ctx.level, xf, ctx.scale, ctx.hidden)
+        val inner = Ctx(ctx.slide, ctx.part, ctx.level, xf, ctx.scale, ctx.hidden, ctx.depth + 1, ctx.budget)
         for (ch in g.children) drawElement(ch, inner, c)
         c.restore()
     }
@@ -473,12 +485,18 @@ class PptxRenderer(private val doc: PptxDocument, private val fonts: FontProvide
         val id = bf.child("blip")?.attr("r:embed") ?: return null
         val target = doc.pkg.rels(part)[id]?.target ?: return null
         if (target.endsWith(".emf", true) || target.endsWith(".wmf", true) || target.endsWith(".svg", true)) return null
+        if (doc.pkg.rels(part)[id]?.external == true) return null // never fetch linked (remote) images
         val bytes = doc.pkg.bytes(target) ?: return null
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
-        if (o.outWidth <= 0) return null
+        if (o.outWidth <= 0 || o.outHeight <= 0) return null
+        // The target box can be absurd in a hostile file: never decode more than 4096 px per side
+        // nor more than 16 M pixels, whatever the box or the declared image size.
+        val tw = wantW.coerceIn(1, MAX_IMAGE_SIDE); val th = wantH.coerceIn(1, MAX_IMAGE_SIDE)
         var sample = 1
-        while (o.outWidth / (sample * 2) >= max(1, wantW) && o.outHeight / (sample * 2) >= max(1, wantH)) sample *= 2
+        while (o.outWidth / (sample * 2) >= tw && o.outHeight / (sample * 2) >= th) sample *= 2
+        while ((o.outWidth.toLong() / sample) * (o.outHeight.toLong() / sample) > MAX_IMAGE_PIXELS ||
+            o.outWidth / sample > MAX_IMAGE_SIDE || o.outHeight / sample > MAX_IMAGE_SIDE) sample *= 2
         val key = "$target@$sample"
         images.get(key)?.let { return it }
         val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null

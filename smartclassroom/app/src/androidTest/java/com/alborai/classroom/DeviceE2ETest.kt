@@ -233,5 +233,31 @@ class DeviceE2ETest {
         T.click("close")
     }
 
+    @Test fun t11_builtInDeviceCheckPasses() {
+        val checks = com.alborai.classroom.ui.selftest.SelfTest.run(T.app)
+        for (c in checks) T.log("- t11 فحص الجهاز: ${c.status.mark} ${c.name}: ${c.detail}")
+        val failed = checks.filter { it.status == com.alborai.classroom.ui.selftest.SelfTest.Status.FAIL }
+        assertTrue("failed checks: $failed", failed.isEmpty())
+    }
+
+    @Test fun t12_selfTestScreenAndTouchProbe() {
+        T.launch()
+        T.click("settings")
+        // The button sits low in the settings dialog: scroll it into view first.
+        runCatching { androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().scrollable(true))
+            .scrollIntoView(androidx.test.uiautomator.UiSelector().resourceId("open_selftest")) }
+        T.click("open_selftest")
+        T.click("selftest_run")
+        assertNotNull(T.device.wait(androidx.test.uiautomator.Until.findObject(By.res("selftest_verdict")), 60_000))
+        val probe = T.waitRes("touch_probe")
+        val r = probe.visibleBounds
+        T.device.swipe(r.left + 40, r.centerY(), r.right - 40, r.centerY() + 30, 40)
+        SystemClock.sleep(600)
+        assertNotNull(T.device.findObject(By.textContains("معدل نقاط اللمس")))
+        T.shot("t12-device-check")
+        T.log("- t12 شاشة فحص الجهاز: اكتمل الفحص وظهرت نتيجة اختبار اللمس")
+        T.click("selftest_close")
+    }
+
     @Suppress("unused") private val keep = Bitmap.Config.ARGB_8888 to Canvas()
 }

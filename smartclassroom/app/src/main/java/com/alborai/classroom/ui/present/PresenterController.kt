@@ -59,6 +59,8 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
     var lastRenderMs by mutableStateOf(0L); private set
     var lastOpenMs by mutableStateOf(0L); private set
     var renderingPdfRendition by mutableStateOf(false); private set
+    /** Shown as a red banner: saving or reading ink failed (e.g. storage full). Cleared on success. */
+    var storageWarning by mutableStateOf<String?>(null)
 
     private var source: PageSource? = null
     private val attachedBoard = BoardPageSource(1, BoardBackground.GRID)
@@ -70,14 +72,28 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
     private val thumbs = object : LruCache<Int, Bitmap>(24 * 1024 * 1024) {
         override fun sizeOf(key: Int, value: Bitmap) = value.byteCount
     }
+    /** Any unexpected failure inside the presenter is logged and shown, never fatal for the class. */
+    private val safe = kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
+        Log.e("Presenter", "unexpected", e)
+        storageWarning = "حدث خطأ غير متوقع: ${e.javaClass.simpleName}. الكتابة المحفوظة لم تتأثر."
+    }
     private var showJob: Job? = null
     private var tileJob: Job? = null
+
+    init {
+        app.inkStore.onError = { e ->
+            storageWarning = if (e is android.database.sqlite.SQLiteFullException || e.message?.contains("ENOSPC") == true || e.message?.contains("full") == true)
+                "⚠ مساحة التخزين ممتلئة: الكتابة لا تُحفظ الآن. احذف ملفات غير مستخدمة؛ سيُعاد الحفظ تلقائيًا."
+            else "⚠ تعذر حفظ الكتابة الآن (${e.javaClass.simpleName}). يُعاد المحاولة تلقائيًا — لا تغلق التطبيق."
+        }
+        app.inkStore.onRecovered = { storageWarning = null }
+    }
 
     private val activeSource get() = if (boardMode) attachedBoard else source
     private val activeIndex get() = if (boardMode) boardPage else page
     val inkKey get() = if (boardMode) ATTACHED_BOARD_OFFSET + boardPage else page
 
-    fun open(startPage: Int? = null, startStep: Int = 0) = scope.launch {
+    fun open(startPage: Int? = null, startStep: Int = 0) = scope.launch(safe) {
         loading = true
         val t0 = System.nanoTime()
         val l = withContext(io) { app.db.lessons().get(lessonId) }
@@ -129,24 +145,70 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
 
     private fun effectiveStep(src: PageSource, i: Int, s: Int) = if (!app.settings.showAnimations || boardMode) Int.MAX_VALUE else s.coerceAtMost(src.buildSteps(i))
 
-    private suspend fun bitmapFor(src: PageSource, i: Int, s: Int, w: Int): Bitmap {
+    /**
+     * Never throws (except cancellation): a page that cannot be drawn becomes a clear placeholder
+     * so the class goes on and the teacher can still write on it. Out of memory: drop the cache
+     * and retry once at half resolution.
+     */
+    internal suspend fun bitmapFor(src: PageSource, i: Int, s: Int, w: Int): Bitmap {
         val st = effectiveStep(src, i, s)
         val key = "${System.identityHashCode(src)}:$i:$st:$w"
         cache.get(key)?.let { return it }
         return withContext(render) {
             cache.get(key) ?: run {
                 val t0 = System.nanoTime()
-                val b = src.render(i, w, st)
+                val b = try {
+                    src.render(i, w, st)
+                } catch (e: OutOfMemoryError) {
+                    Log.e("Presenter", "OOM rendering page $i at $w px; retrying smaller", e)
+                    cache.evictAll(); thumbs.evictAll()
+                    try { src.render(i, (w / 2).coerceAtLeast(320), st) } catch (e2: Throwable) { placeholder(src, i, w, "الذاكرة لا تكفي لعرض هذه الصفحة") }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Log.e("Presenter", "render failed for page $i", e)
+                    placeholder(src, i, w, "تعذر عرض هذه الصفحة من الملف")
+                }
                 lastRenderMs = (System.nanoTime() - t0) / 1_000_000
                 cache.put(key, b); b
             }
         }
     }
 
+    private fun placeholder(src: PageSource, i: Int, w: Int, msg: String): Bitmap {
+        val aspect = runCatching { src.aspect(i) }.getOrDefault(16f / 9f).coerceIn(0.25f, 4f)
+        val ww = w.coerceIn(320, 1920); val hh = (ww / aspect).toInt().coerceAtLeast(180)
+        val b = Bitmap.createBitmap(ww, hh, Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(b)
+        c.drawColor(android.graphics.Color.rgb(250, 247, 240))
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(120, 90, 30); textSize = ww / 32f; textAlign = android.graphics.Paint.Align.CENTER
+            typeface = app.fonts.typeface(null, true, false, true)
+        }
+        c.drawText("⚠ $msg (صفحة ${i + 1})", ww / 2f, hh / 2f, p)
+        p.textSize = ww / 48f; p.color = android.graphics.Color.rgb(110, 110, 110)
+        c.drawText("يمكنك الكتابة على هذه الصفحة وستُحفظ كتابتك. الملف الأصلي لم يتغير.", ww / 2f, hh / 2f + ww / 20f, p)
+        return b
+    }
+
+    /**
+     * Ink of a page. If the saved ink cannot be read (storage error), the page gets a detached
+     * InkPage that is never saved, so nothing already saved can be overwritten by an empty page.
+     */
     private suspend fun inkFor(key: Int): InkPage {
         inkPages[key]?.let { return it }
-        val items = withContext(io) { app.inkStore.load(lessonId, key) }
-        return inkPages.getOrPut(key) { InkPage(items) }
+        val items = withContext(io) {
+            runCatching { app.inkStore.load(lessonId, key) }
+                .recoverCatching { kotlinx.coroutines.delay(300); app.inkStore.load(lessonId, key) }
+        }
+        return items.fold(
+            onSuccess = { inkPages.getOrPut(key) { InkPage(it) } },
+            onFailure = { e ->
+                Log.e("Presenter", "cannot read ink of page $key", e)
+                storageWarning = "تعذر قراءة الكتابة المحفوظة لهذه الصفحة. لن يُكتب فوقها؛ ما تكتبه الآن لن يُحفظ."
+                InkPage()
+            },
+        )
     }
 
     /** Shows page [i] at build step [s]. */
@@ -154,7 +216,7 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
         val src = activeSource ?: return
         if (i !in 0 until src.pageCount) return
         showJob?.cancel()
-        showJob = scope.launch {
+        showJob = scope.launch(safe) {
             persistInk()
             if (boardMode) boardPage = i else { page = i; step = s }
             steps = if (boardMode || !app.settings.showAnimations) 0 else src.buildSteps(i)
@@ -169,7 +231,7 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
         }
     }
 
-    private fun prefetch(src: PageSource, i: Int) = scope.launch {
+    private fun prefetch(src: PageSource, i: Int) = scope.launch(safe) {
         val w = renderWidth()
         for (j in listOf(i + 1, i - 1, i + 2)) if (j in 0 until src.pageCount) {
             runCatching { bitmapFor(src, j, 0, w) }
@@ -195,7 +257,7 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
     private fun changeStep(s: Int) {
         val src = source ?: return
         showJob?.cancel()
-        showJob = scope.launch {
+        showJob = scope.launch(safe) {
             step = s
             view?.updatePageImage(bitmapFor(src, page, s, renderWidth()), animate = true)
             saveSession()
@@ -221,7 +283,7 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
     }
 
     /** Standalone whiteboard lessons can grow too. */
-    fun addLessonBoardPage() = scope.launch {
+    fun addLessonBoardPage() = scope.launch(safe) {
         val l = lesson ?: return@launch
         val src = source as? BoardPageSource ?: return@launch
         src.pages += 1
@@ -231,7 +293,7 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
         show(src.pages - 1, 0, animate = false)
     }
 
-    fun setBoardBackground(bg: BoardBackground) = scope.launch {
+    fun setBoardBackground(bg: BoardBackground) = scope.launch(safe) {
         val l = lesson ?: return@launch
         val src = source as? BoardPageSource ?: return@launch
         src.background = bg
@@ -276,7 +338,7 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
         val v = view ?: return
         val src = activeSource ?: return
         if (v.zoom <= 1.05f) { v.setTile(null, RectF()); return }
-        tileJob = scope.launch {
+        tileJob = scope.launch(safe) {
             delay(120)
             val vis = v.visiblePageRect()
             val ppu = v.pxPerUnit()
@@ -298,7 +360,7 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
         return withContext(render) { runCatching { src.render(i, 360, Int.MAX_VALUE) }.getOrNull() }?.also { thumbs.put(i, it) }
     }
 
-    private fun saveThumbnail(l: Lesson) = scope.launch(render) {
+    private fun saveThumbnail(l: Lesson) = scope.launch(render + safe) {
         val f = File(app.filesDir, "thumbs/${l.id}.jpg")
         if (f.exists()) return@launch
         runCatching {
@@ -310,7 +372,7 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
 
     // ------------------------------------------------------------------ rendition switch
 
-    fun setUseRendition(use: Boolean) = scope.launch {
+    fun setUseRendition(use: Boolean) = scope.launch(safe) {
         val l = lesson ?: return@launch
         withContext(io) { app.db.lessons().update(l.copy(useRendition = use)) }
         reopen()
@@ -325,6 +387,7 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
     val source0: PageSource? get() = source
 
     fun close() {
+        app.inkStore.onError = null; app.inkStore.onRecovered = null
         persistInk()
         app.inkStore.flush()
         app.serial.execute { runCatching { app.db.session().end() } }

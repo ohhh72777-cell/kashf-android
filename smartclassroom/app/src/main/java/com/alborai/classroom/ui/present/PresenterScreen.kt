@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -395,6 +396,16 @@ fun PresenterScreen(app: App, lessonId: Long, startPage: Int?, startStep: Int, s
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp)) {
                     Text("تم التحويل إلى $n", color = Color.White)
                     TextButton(onClick = { view.undo(); c.refreshUndo(); shapeNote = null }) { Text("استعادة الرسم اليدوي", color = AB.Accent) }
+                }
+            }
+        }
+
+        c.storageWarning?.let { w ->
+            Surface(color = AB.Danger, shape = RoundedCornerShape(14.dp), shadowElevation = 8.dp,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 76.dp).testTag("storage_warning")) {
+                Row(Modifier.padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(w, color = Color.White, style = MaterialTheme.typography.titleSmall, modifier = Modifier.widthIn(max = 900.dp))
+                    TextButton(onClick = { c.storageWarning = null }) { Text("حسنًا", color = Color.White) }
                 }
             }
         }

@@ -21,7 +21,7 @@ class PptxPageSource(file: File, fonts: FontProvider) : PageSource {
 
     @Synchronized
     override fun render(i: Int, widthPx: Int, step: Int): Bitmap {
-        val w = widthPx.coerceAtLeast(16)
+        val w = widthPx.coerceIn(16, 8192)
         val h = (w / aspect).toInt().coerceAtLeast(9)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         renderer.render(doc.slides[i], Canvas(bmp), w, step)
@@ -30,7 +30,7 @@ class PptxPageSource(file: File, fonts: FontProvider) : PageSource {
 
     @Synchronized
     override fun renderRegion(i: Int, fullWidthPx: Int, left: Int, top: Int, outW: Int, outH: Int, step: Int): Bitmap {
-        val bmp = Bitmap.createBitmap(outW.coerceAtLeast(1), outH.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        val bmp = Bitmap.createBitmap(outW.coerceIn(1, 8192), outH.coerceIn(1, 8192), Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.translate(-left.toFloat(), -top.toFloat())
         renderer.render(doc.slides[i], c, fullWidthPx, step)

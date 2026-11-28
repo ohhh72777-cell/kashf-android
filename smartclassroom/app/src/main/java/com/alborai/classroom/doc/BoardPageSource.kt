@@ -25,7 +25,7 @@ class BoardPageSource(var pages: Int, var background: BoardBackground) : PageSou
     override fun aspect(i: Int) = 16f / 9f
 
     override fun render(i: Int, widthPx: Int, step: Int): Bitmap {
-        val w = widthPx.coerceAtLeast(16)
+        val w = widthPx.coerceIn(16, 8192)
         val h = (w * 9 / 16).coerceAtLeast(9)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         drawBackground(Canvas(bmp), w.toFloat(), h.toFloat(), background)
@@ -33,7 +33,7 @@ class BoardPageSource(var pages: Int, var background: BoardBackground) : PageSou
     }
 
     override fun renderRegion(i: Int, fullWidthPx: Int, left: Int, top: Int, outW: Int, outH: Int, step: Int): Bitmap {
-        val bmp = Bitmap.createBitmap(outW.coerceAtLeast(1), outH.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        val bmp = Bitmap.createBitmap(outW.coerceIn(1, 8192), outH.coerceIn(1, 8192), Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.translate(-left.toFloat(), -top.toFloat())
         drawBackground(c, fullWidthPx.toFloat(), fullWidthPx * 9f / 16f, background)

@@ -44,20 +44,41 @@ class XNode(val name: String, val attrs: Map<String, String>, val children: List
             XmlPullParserFactory.newInstance().apply { isNamespaceAware = false }
         }
 
-        fun parse(input: InputStream): XNode {
+        /** Hard limits for untrusted documents (a real PowerPoint slide is far below all of them). */
+        const val MAX_DEPTH = 256
+        const val MAX_NODES = 1_000_000
+        const val MAX_TEXT_CHARS = 8_000_000
+
+        fun parse(input: InputStream): XNode = parse(input.readBytes())
+
+        /**
+         * Parses [bytes] into a tree. Rejects any DTD (OOXML never uses one): this blocks entity
+         * expansion ("billion laughs") and external entities (XXE) regardless of the parser
+         * implementation on the device. Depth, node count and text size are bounded.
+         */
+        fun parse(bytes: ByteArray): XNode {
+            if (hasDoctype(bytes)) throw HostileContentException("DTD / entity declarations are not allowed")
             val p = factory.newPullParser()
-            p.setInput(input, null)
+            p.setInput(java.io.ByteArrayInputStream(bytes), null)
             val stack = ArrayList<Triple<String, Map<String, String>, Pair<MutableList<XNode>, StringBuilder>>>()
             var root: XNode? = null
+            var nodes = 0; var chars = 0
             var ev = p.eventType
             while (ev != XmlPullParser.END_DOCUMENT) {
                 when (ev) {
                     XmlPullParser.START_TAG -> {
+                        if (stack.size >= MAX_DEPTH) throw HostileContentException("nesting deeper than $MAX_DEPTH")
+                        if (++nodes > MAX_NODES) throw HostileContentException("more than $MAX_NODES elements")
                         val attrs = HashMap<String, String>(p.attributeCount * 2)
                         for (i in 0 until p.attributeCount) attrs[p.getAttributeName(i)] = p.getAttributeValue(i)
                         stack += Triple(local(p.name), attrs, ArrayList<XNode>() to StringBuilder())
                     }
-                    XmlPullParser.TEXT -> stack.lastOrNull()?.third?.second?.append(p.text)
+                    XmlPullParser.TEXT -> if (!p.isWhitespace) {
+                        val t = p.text
+                        chars += t.length
+                        if (chars > MAX_TEXT_CHARS) throw HostileContentException("more than $MAX_TEXT_CHARS characters of text")
+                        stack.lastOrNull()?.third?.second?.append(t)
+                    } else if (stack.lastOrNull()?.first == "t") stack.last().third.second.append(p.text) // keep spaces inside <a:t>
                     XmlPullParser.END_TAG -> {
                         val top = stack.removeAt(stack.size - 1)
                         val node = XNode(top.first, top.second, top.third.first, top.third.second.toString())
@@ -69,6 +90,22 @@ class XNode(val name: String, val attrs: Map<String, String>, val children: List
             return root ?: throw IllegalArgumentException("empty xml")
         }
 
+        /** Looks for "<!DOCTYPE" / "<!ENTITY" in UTF-8 and UTF-16 (either byte order). */
+        fun hasDoctype(b: ByteArray): Boolean {
+            val keys = listOf("<!DOCTYPE", "<!ENTITY", "<!doctype", "<!entity")
+            for (k in keys) {
+                if (indexOf(b, k.toByteArray(Charsets.UTF_8)) >= 0) return true
+                if (indexOf(b, k.toByteArray(Charsets.UTF_16LE)) >= 0) return true
+                if (indexOf(b, k.toByteArray(Charsets.UTF_16BE)) >= 0) return true
+            }
+            return false
+        }
+
+        private fun indexOf(h: ByteArray, n: ByteArray): Int {
+            outer@ for (i in 0..h.size - n.size) { for (j in n.indices) if (h[i + j] != n[j]) continue@outer; return i }
+            return -1
+        }
+
         private fun local(n: String): String { val i = n.indexOf(':'); return if (i >= 0) n.substring(i + 1) else n }
     }
 }
@@ -76,6 +113,12 @@ class XNode(val name: String, val attrs: Map<String, String>, val children: List
 /** An OPC package (the PPTX zip) with relationship resolution. */
 class OpcPackage(private val zip: ZipFile) {
     private val xmlCache = HashMap<String, XNode?>()
+    /** Parts refused because they broke a safety limit (shown in the compatibility report). */
+    val refusedParts = java.util.Collections.synchronizedList(ArrayList<String>())
+
+    init {
+        if (zip.size() > MAX_ENTRIES) throw HostileContentException("package has ${zip.size()} entries")
+    }
     private val relCache = HashMap<String, Map<String, Rel>>()
 
     data class Rel(val id: String, val type: String, val target: String, val external: Boolean)
@@ -83,11 +126,36 @@ class OpcPackage(private val zip: ZipFile) {
     fun exists(path: String) = zip.getEntry(path) != null
     fun entry(path: String): ZipEntry? = zip.getEntry(path)
     fun open(path: String): InputStream? = zip.getEntry(path)?.let { zip.getInputStream(it) }
-    fun bytes(path: String): ByteArray? = open(path)?.use { it.readBytes() }
+
+    /**
+     * Reads a part fully, refusing it when it inflates beyond [limit] (zip bombs). The declared
+     * size is checked first, and the real number of inflated bytes is enforced while reading
+     * (a hostile zip can lie about the size).
+     */
+    fun bytes(path: String, limit: Long = MAX_MEDIA_BYTES): ByteArray? {
+        val e = zip.getEntry(path) ?: return null
+        if (e.size > limit) { refusedParts += path; return null }
+        zip.getInputStream(e).use { input ->
+            val out = java.io.ByteArrayOutputStream(if (e.size in 1..limit) e.size.toInt() else 8192)
+            val buf = ByteArray(64 * 1024)
+            var total = 0L
+            while (true) {
+                val n = input.read(buf); if (n < 0) break
+                total += n
+                if (total > limit) { refusedParts += path; return null }
+                out.write(buf, 0, n)
+            }
+            return out.toByteArray()
+        }
+    }
 
     @Synchronized
     fun xml(path: String): XNode? = xmlCache.getOrPut(path) {
-        runCatching { open(path)?.use { XNode.parse(it) } }.getOrNull()
+        try {
+            bytes(path, MAX_XML_BYTES)?.let { XNode.parse(it) }
+        } catch (e: HostileContentException) {
+            refusedParts += path; null
+        } catch (e: Exception) { null }
     }
 
     /** Relationships of part [path], keyed by r:id, targets resolved to absolute zip paths. */
@@ -109,6 +177,10 @@ class OpcPackage(private val zip: ZipFile) {
     fun close() = runCatching { zip.close() }
 
     companion object {
+        const val MAX_ENTRIES = 20_000
+        const val MAX_XML_BYTES = 32L * 1024 * 1024
+        const val MAX_MEDIA_BYTES = 64L * 1024 * 1024
+
         fun resolve(baseDir: String, target: String): String {
             if (target.startsWith("/")) return target.removePrefix("/")
             val parts = ArrayList<String>()
@@ -124,3 +196,6 @@ class OpcPackage(private val zip: ZipFile) {
         }
     }
 }
+
+/** Raised when an untrusted document breaks a safety limit. */
+class HostileContentException(msg: String) : Exception(msg)

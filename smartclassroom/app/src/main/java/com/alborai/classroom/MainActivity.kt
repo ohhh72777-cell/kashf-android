@@ -35,6 +35,8 @@ class MainActivity : ComponentActivity() {
     private var session by mutableStateOf<SessionRow?>(null)
     private var showSettings by mutableStateOf(false)
     private var uiScale by mutableStateOf(1f)
+    private var selfTestAuto by mutableStateOf(false)
+    private var showSelfTest by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,7 +63,10 @@ class MainActivity : ComponentActivity() {
                         session = withContext(Dispatchers.IO) { app.db.session().get() }
                     }
                 }
-                if (req != null) {
+                if (selfTestAuto || showSelfTest) {
+                    BackHandler { selfTestAuto = false; showSelfTest = false }
+                    com.alborai.classroom.ui.selftest.SelfTestScreen(app, autoRun = selfTestAuto, onClose = { selfTestAuto = false; showSelfTest = false })
+                } else if (req != null) {
                     BackHandler { open = null }
                     PresenterScreen(app, req.lessonId, req.page, req.step, req.board, onClose = { open = null })
                 } else {
@@ -71,7 +76,7 @@ class MainActivity : ComponentActivity() {
                         onSettings = { showSettings = true },
                     )
                 }
-                if (showSettings) SettingsDialog(app.settings, onDismiss = { showSettings = false }, onUiScale = { uiScale = it })
+                if (showSettings) SettingsDialog(app, onDismiss = { showSettings = false }, onUiScale = { uiScale = it }, onSelfTest = { showSettings = false; showSelfTest = true })
               }
             }
         }
@@ -83,15 +88,46 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(i: Intent?) {
-        if (i?.action == Intent.ACTION_VIEW) i.data?.let { open = null; pendingImports = listOf(it) }
-        // Direct open of a library lesson (home-screen shortcuts, automated tests).
-        val id = i?.getLongExtra(EXTRA_LESSON_ID, -1L) ?: -1L
-        if (id > 0) open = OpenRequest(id, i!!.getIntExtra(EXTRA_PAGE, -1).takeIf { it >= 0 }, 0, false)
+        if (i?.action == Intent.ACTION_VIEW) i.data?.let { uri ->
+            if (isSafeIncoming(uri)) { open = null; pendingImports = listOf(uri) }
+        }
+        // Direct open of a library lesson by id: automated tests only (debug builds). A release build
+        // ignores it, so other apps cannot drive the presenter.
+        if (BuildConfig.DEBUG) {
+            val id = i?.getLongExtra(EXTRA_LESSON_ID, -1L) ?: -1L
+            if (id > 0) open = OpenRequest(id, i!!.getIntExtra(EXTRA_PAGE, -1).takeIf { it >= 0 }, 0, false)
+        }
+        if (i?.getBooleanExtra(EXTRA_SELF_TEST, false) == true) selfTestAuto = true
     }
 
+    /**
+     * Files offered by other apps: content:// is fine (read through the provider's own permission).
+     * A file:// path inside this app's private storage is refused, so another app cannot make us
+     * "import" our own database or library and read it back through an export.
+     */
+    private fun isSafeIncoming(uri: android.net.Uri): Boolean = isSafeIncomingUri(
+        uri.scheme, uri.path,
+        listOfNotNull(applicationInfo.dataDir, filesDir.parentFile?.path, cacheDir.parentFile?.path),
+    )
+
     companion object {
+        /**
+         * Files offered by other apps: content:// is fine (read through the provider's own
+         * permission). A file:// path into this app's private storage (or any /data path) is
+         * refused, so another app cannot make us import our own database and read it back.
+         */
+        fun isSafeIncomingUri(scheme: String?, path: String?, ownDirs: List<String>): Boolean {
+            if (scheme == "content") return true
+            if (scheme != "file" || path == null) return false
+            val canon = runCatching { java.io.File(path).canonicalPath }.getOrNull() ?: return false
+            val own = ownDirs.map { runCatching { java.io.File(it).canonicalPath }.getOrDefault(it) }
+            return own.none { canon == it || canon.startsWith("$it/") } && !canon.startsWith("/data/")
+        }
+
         const val EXTRA_LESSON_ID = "lesson_id"
         const val EXTRA_PAGE = "page"
+        /** Runs the device check automatically and logs the report (release smoke test in CI). */
+        const val EXTRA_SELF_TEST = "self_test"
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

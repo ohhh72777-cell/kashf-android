@@ -99,6 +99,17 @@ class StorageTest {
         assertArrayEquals(before, original.readBytes()); assertEquals(mtime, original.lastModified())
     }
 
+    @Test fun importIsRefusedWhenStorageIsReallyFull() = runBlocking {
+        val repo = LibraryRepository(ctx, db)
+        // 1 GB disk with 50 MB free: below the 200 MB safety margin.
+        org.robolectric.shadows.ShadowStatFs.registerStats(repo.libraryDir, 262144, 12800, 12800)
+        val f = File(ctx.cacheDir, "x.pdf").apply { writeBytes("%PDF-1.4 test".toByteArray()) }
+        try { repo.import(Uri.fromFile(f)); org.junit.Assert.fail("imported with a full disk") }
+        catch (e: ImportException) { assertTrue(e.message!!.contains("مساحة")) }
+        org.robolectric.shadows.ShadowStatFs.reset()
+        assertEquals("no partial file left behind", 0, repo.libraryDir.listFiles { x -> x.name.endsWith(".tmp") }!!.size)
+    }
+
     @Test fun pdfIsDetectedByContentNotJustName() {
         assertEquals(LessonType.PDF, LibraryRepository.detectType("x.bin", "%PDF-1.7".toByteArray()))
         assertEquals(LessonType.PPTX, LibraryRepository.detectType("a.pptx", byteArrayOf(0x50, 0x4B, 3, 4)))

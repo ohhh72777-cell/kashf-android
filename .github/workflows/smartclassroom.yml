@@ -12,7 +12,7 @@ concurrency:
 
 env:
   VERSION_CODE: "${{ github.run_number }}"
-  VERSION_NAME: "0.1.${{ github.run_number }}"
+  VERSION_NAME: "0.1.1-rc${{ github.run_number }}"
 
 defaults:
   run:
@@ -40,6 +40,11 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk out/app-debug.apk
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk out/app-debug-androidTest.apk
           if [ -z "${AB_KEYSTORE_PASSWORD}" ]; then echo "::warning::AB_KEYSTORE_PASSWORD secret missing: release APK is signed with a debug key (test build only)"; fi
+      - name: Dependency vulnerabilities (OSV)
+        if: always()
+        run: |
+          mkdir -p report
+          ./gradlew --no-daemon -q :app:dependencies --configuration releaseRuntimeClasspath | python3 tools/osv_check.py report/deps.md | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Unit test summary
         if: always()
         run: |
@@ -64,6 +69,7 @@ jobs:
           path: |
             smartclassroom/app/build/reports/tests/
             smartclassroom/app/build/render/
+            smartclassroom/report/
 
   device-test:
     needs: build
@@ -88,10 +94,11 @@ jobs:
           disk-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           working-directory: smartclassroom
-          script: bash tests/run_device_tests.sh out/app-debug.apk out/app-debug-androidTest.apk
+          # One line: the action runs every script line as a separate shell.
+          script: bash -c 'bash tests/run_device_tests.sh out/app-debug.apk out/app-debug-androidTest.apk; A=$?; bash tests/release_smoke.sh out/AlBorai-SmartClassroom-*.apk; B=$?; exit $((A + B))'
       - name: Device report
         if: always()
-        run: cat report/device.md 2>/dev/null | tee -a "$GITHUB_STEP_SUMMARY"; cat report/summary.txt 2>/dev/null
+        run: cat report/device.md report/release.md 2>/dev/null | tee -a "$GITHUB_STEP_SUMMARY"; cat report/summary.txt 2>/dev/null
       - uses: actions/upload-artifact@v4
         if: always()
         with:
