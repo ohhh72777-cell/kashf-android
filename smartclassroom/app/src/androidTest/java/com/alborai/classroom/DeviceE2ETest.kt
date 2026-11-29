@@ -247,7 +247,8 @@ class DeviceE2ETest {
             .putExtra(MainActivity.EXTRA_SELF_TEST, true)
         T.inst.targetContext.startActivity(i)
         assertNotNull("device check finished", T.device.wait(androidx.test.uiautomator.Until.findObject(By.res("selftest_verdict")), 90_000))
-        val probe = T.waitRes("touch_probe")
+        val probe = T.device.wait(androidx.test.uiautomator.Until.findObject(By.desc(com.alborai.classroom.ui.selftest.TouchProbeView.DESCRIPTION)), 15_000)
+            ?: throw AssertionError("touch probe view not found")
         val r = probe.visibleBounds
         T.device.swipe(r.left + 40, r.centerY(), r.right - 40, r.centerY() + 30, 40)
         SystemClock.sleep(800)

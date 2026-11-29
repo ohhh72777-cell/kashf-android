@@ -62,6 +62,7 @@ import kotlin.math.min
 /** Measures what the board's touch frame really delivers. */
 @SuppressLint("ViewConstructor")
 class TouchProbeView(context: Context, private val onUpdate: (List<String>) -> Unit) : View(context) {
+    companion object { const val DESCRIPTION = "مساحة اختبار القلم واللمس" }
     private val density = resources.displayMetrics.density
     private val paths = ArrayList<Pair<Path, Int>>()
     private val live = HashMap<Int, Path>()
@@ -150,7 +151,7 @@ fun SelfTestScreen(app: App, autoRun: Boolean, onClose: () -> Unit) {
     var checks by remember { mutableStateOf<List<SelfTest.Check>>(emptyList()) }
     var touch by remember { mutableStateOf<List<String>>(emptyList()) }
     var saved by remember { mutableStateOf<String?>(null) }
-    val probe = remember { TouchProbeView(ctx) { touch = it } }
+    val probe = remember { TouchProbeView(ctx) { touch = it }.apply { contentDescription = TouchProbeView.DESCRIPTION } }
 
     fun start() {
         running = true; checks = emptyList()
