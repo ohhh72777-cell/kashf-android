@@ -81,5 +81,10 @@ object T {
         throw AssertionError("board not ready after $ms ms; activity=$where; $focus; session=$session")
     }
 
+    /** Visible texts on screen (for failure messages: CI screenshots are not always reachable). */
+    fun screenText(): String = runCatching {
+        device.findObjects(By.textContains("")).mapNotNull { it.text?.takeIf { t -> t.isNotBlank() } }.take(40).joinToString(" | ")
+    }.getOrDefault("?")
+
     fun <R> bg(f: () -> R): R = java.util.concurrent.Executors.newSingleThreadExecutor().submit<R> { f() }.get()
 }

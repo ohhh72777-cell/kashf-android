@@ -229,8 +229,8 @@ class DeviceE2ETest {
         val items = T.bg { T.app.inkStore.load(l.id, 0) }
         T.log("- t10 سبورة رياضيات + مسطرة + منقلة + رسم دائرة: عناصر محفوظة = ${items.size}")
         assertTrue(items.any { it.kind == InkKind.SHAPE })
-        T.click("add_page"); SystemClock.sleep(800)
-        assertNotNull(T.device.findObject(By.text("2 من 2")))
+        T.click("add_page")
+        assertNotNull("second page shown; screen: ${T.screenText()}", T.device.wait(androidx.test.uiautomator.Until.findObject(By.text("2 من 2")), 8000))
         T.click("close")
         T.app.settings.toolbarExpanded = false
     }
@@ -248,7 +248,8 @@ class DeviceE2ETest {
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
             .putExtra(MainActivity.EXTRA_SELF_TEST, true)
         T.inst.targetContext.startActivity(i)
-        assertNotNull("device check finished", T.device.wait(androidx.test.uiautomator.Until.findObject(By.res("selftest_verdict")), 90_000))
+        assertNotNull("device check finished", T.device.wait(androidx.test.uiautomator.Until.findObject(By.res("selftest_verdict")), 90_000)
+            ?: throw AssertionError("device check did not finish in 90 s; screen: ${T.screenText()}"))
         val probe = T.device.wait(androidx.test.uiautomator.Until.findObject(By.desc(com.alborai.classroom.ui.selftest.TouchProbeView.DESCRIPTION)), 15_000)
             ?: throw AssertionError("touch probe view not found")
         val r = probe.visibleBounds
@@ -286,6 +287,7 @@ class DeviceE2ETest {
         val l = T.importFixture("lesson.pptx")
         T.launch(l.id, 1)
         val board = T.waitBoardReady()
+        val before = T.bg { T.app.inkStore.load(l.id, 1) }.size // earlier tests wrote on this slide too
         T.click("tool_pen")
         stroke(board, 0.15f, 0.4f, 0.5f); stroke(board, 0.15f, 0.5f, 0.5f); stroke(board, 0.15f, 0.6f, 0.5f)
         // Exit at once: no waiting for the 0.4 s autosave.
@@ -295,9 +297,9 @@ class DeviceE2ETest {
         val exitMs = SystemClock.uptimeMillis() - t0
         SystemClock.sleep(500)
         val fg = T.device.currentPackageName
-        val saved = T.bg { T.app.inkStore.load(l.id, 1) }.size
+        val saved = T.bg { T.app.inkStore.load(l.id, 1) }.size - before
         val session = T.bg { T.app.db.session().getSync() }
-        T.log("- t13 زر الخروج بعد الكتابة مباشرة: أُغلق التطبيق خلال $exitMs ms، الواجهة الآن: $fg، خطوط محفوظة = $saved من 3، الحصة نشطة = ${session?.active}")
+        T.log("- t13 زر الخروج بعد الكتابة مباشرة: أُغلق التطبيق خلال $exitMs ms، الواجهة الآن: $fg، خطوط جديدة محفوظة = $saved من 3، الحصة نشطة = ${session?.active}")
         assertEquals(3, saved)
         assertTrue("left the app", fg != T.app.packageName)
         // Come back: the strokes are on the slide.
@@ -305,8 +307,8 @@ class DeviceE2ETest {
         val again = T.waitBoardReady()
         var shown = 0; T.inst.runOnMainSync { shown = again.ink.items.size }
         T.shot("t13-after-exit-and-return")
-        T.log("- t13 بعد إعادة فتح التطبيق والدرس: الخطوط الظاهرة على الشريحة = $shown")
-        assertEquals(3, shown)
+        T.log("- t13 بعد إعادة فتح التطبيق والدرس: الخطوط الظاهرة على الشريحة = $shown (منها 3 جديدة)")
+        assertEquals(before + 3, shown)
         T.click("close")
     }
 
@@ -314,13 +316,14 @@ class DeviceE2ETest {
         val l = T.importFixture("lesson.pptx")
         T.launch(l.id, 2)
         val board = T.waitBoardReady()
+        val before = T.bg { T.app.inkStore.load(l.id, 2) }.size
         T.click("tool_pen")
         stroke(board, 0.2f, 0.5f, 0.6f)
         T.device.pressBack() // presenter -> library
         assertNotNull("library shown", T.device.wait(androidx.test.uiautomator.Until.findObject(By.res("home_exit")), 8000))
         T.device.pressBack() // library -> leave the app
         assertTrue("activity finished", appGone())
-        val saved = T.bg { T.app.inkStore.load(l.id, 2) }.size
+        val saved = T.bg { T.app.inkStore.load(l.id, 2) }.size - before
         T.log("- t14 زر الرجوع في Android: من الدرس إلى المكتبة ثم خروج من التطبيق؛ الخط محفوظ = $saved")
         assertEquals(1, saved)
     }
@@ -329,6 +332,7 @@ class DeviceE2ETest {
         val l = T.importFixture("lesson.pptx")
         T.launch(l.id, 3)
         val board = T.waitBoardReady()
+        val before = T.bg { T.app.inkStore.load(l.id, 3) }.size
         T.click("tool_pen")
         stroke(board, 0.2f, 0.5f, 0.6f)
         SystemClock.sleep(300)
@@ -352,7 +356,7 @@ class DeviceE2ETest {
         assertNotNull("back on slide 4", T.device.wait(androidx.test.uiautomator.Until.findObject(By.text("4 من 7")), 5000))
         var back = 0; T.inst.runOnMainSync { back = board.ink.items.size }
         val s = T.bg { T.app.db.session().getSync() }!!
-        assertEquals(1, back); assertEquals(3, s.page)
+        assertEquals(before + 1, back); assertEquals(3, s.page)
         val b0 = T.bg { T.app.inkStore.load(l.id, com.alborai.classroom.ui.present.ATTACHED_BOARD_OFFSET) }.size
         val b1 = T.bg { T.app.inkStore.load(l.id, com.alborai.classroom.ui.present.ATTACHED_BOARD_OFFSET + 1) }.size
         T.log("- t15 بعد العودة: الشريحة 4 بكتابتها (1 خط)؛ السبورة محفوظة: صفحة 1 = $b0 خط، صفحة 2 = $b1 خط؛ الصفحة المؤقتة محفوظة أثناء الدرس")
