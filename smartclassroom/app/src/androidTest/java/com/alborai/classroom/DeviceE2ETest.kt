@@ -243,13 +243,7 @@ class DeviceE2ETest {
     @Test fun t12_selfTestScreenAndTouchProbe() {
         T.launch()
         T.click("settings")
-        // The button sits low in the settings dialog: swipe the dialog up until it is visible.
-        assertNotNull(T.device.wait(androidx.test.uiautomator.Until.findObject(By.text("النسخ الاحتياطي")), 15_000) ?: T.device.findObject(By.text("الإعدادات")))
-        for (k in 0 until 8) {
-            if (T.device.findObject(By.res("open_selftest")) != null) break
-            val w = T.device.displayWidth; val h = T.device.displayHeight
-            T.device.swipe(w / 2, h * 3 / 4, w / 2, h / 4, 25); SystemClock.sleep(400)
-        }
+        // The device check is the first section of the settings dialog (no scrolling needed).
         T.click("open_selftest")
         T.click("selftest_run")
         assertNotNull(T.device.wait(androidx.test.uiautomator.Until.findObject(By.res("selftest_verdict")), 60_000))

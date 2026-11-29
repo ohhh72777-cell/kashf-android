@@ -72,6 +72,9 @@ fun SettingsDialog(app: com.alborai.classroom.App, onDismiss: () -> Unit, onUiSc
             // Dialogs are separate windows: expose test tags here too (UI automation on the board).
             @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
             Column(Modifier.width(640.dp).semantics { testTagsAsResourceId = true }.verticalScroll(rememberScrollState())) {
+                Section("فحص الجهاز")
+                Text("يقيس سرعة العرض والحفظ واللمس على هذه السبورة ويكتب تقريرًا يمكن إرساله.", color = AB.Muted, style = MaterialTheme.typography.bodySmall)
+                androidx.compose.material3.OutlinedButton(onClick = onSelfTest, modifier = Modifier.padding(vertical = 6.dp).testTag("open_selftest")) { Text("تشغيل فحص الجهاز") }
                 Section("الكتابة")
                 Item("توقّع حركة القلم", "يقلل التأخير الظاهري عند الكتابة السريعة", s.motionPrediction) { toggle { s.motionPrediction = it } }
                 Item("الأشكال الذكية افتراضيًا", "تحويل الدائرة والمثلث والخط المرسوم باليد إلى شكل منتظم", s.smartShapes) { toggle { s.smartShapes = it } }
@@ -104,9 +107,6 @@ fun SettingsDialog(app: com.alborai.classroom.App, onDismiss: () -> Unit, onUiSc
                 }
                 if (busy) Text("جارٍ العمل…", color = AB.Primary)
                 backupMsg?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                Section("فحص الجهاز")
-                Text("يقيس سرعة العرض والحفظ واللمس على هذه السبورة ويكتب تقريرًا يمكن إرساله.", color = AB.Muted, style = MaterialTheme.typography.bodySmall)
-                androidx.compose.material3.OutlinedButton(onClick = onSelfTest, modifier = Modifier.padding(vertical = 6.dp).testTag("open_selftest")) { Text("تشغيل فحص الجهاز") }
                 Section("حول التطبيق")
                 Text("Al Borai Smart Classroom — الإصدار ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium)
                 Text("كل البيانات محفوظة على هذا الجهاز فقط. لا يحتاج التطبيق إلى إنترنت أو حساب.", color = AB.Muted, style = MaterialTheme.typography.bodySmall)
