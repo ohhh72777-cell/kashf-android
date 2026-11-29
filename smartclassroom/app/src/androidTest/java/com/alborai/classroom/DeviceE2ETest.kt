@@ -230,7 +230,10 @@ class DeviceE2ETest {
         T.log("- t10 سبورة رياضيات + مسطرة + منقلة + رسم دائرة: عناصر محفوظة = ${items.size}")
         assertTrue(items.any { it.kind == InkKind.SHAPE })
         T.click("add_page")
-        assertNotNull("second page shown; screen: ${T.screenText()}", T.device.wait(androidx.test.uiautomator.Until.findObject(By.text("2 من 2")), 8000))
+        // Read the toolbar's page counter by its tag (polling; the page is added on a background thread).
+        var counter = ""; val end = SystemClock.uptimeMillis() + 8000
+        while (SystemClock.uptimeMillis() < end) { counter = runCatching { T.waitRes("fb_counter", 2000).text }.getOrDefault(""); if (counter == "2 من 2") break; SystemClock.sleep(200) }
+        assertEquals("second page shown; screen: ${T.screenText()}", "2 من 2", counter)
         T.click("close")
         T.app.settings.toolbarExpanded = false
     }
