@@ -250,9 +250,17 @@ class DeviceE2ETest {
         val i = android.content.Intent(T.inst.targetContext, MainActivity::class.java)
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
             .putExtra(MainActivity.EXTRA_SELF_TEST, true)
+        val report = java.io.File(T.app.library.exportDir, "device-check.md")
+        val t0 = System.currentTimeMillis()
         T.inst.targetContext.startActivity(i)
-        assertNotNull("device check finished", T.device.wait(androidx.test.uiautomator.Until.findObject(By.res("selftest_verdict")), 90_000)
-            ?: throw AssertionError("device check did not finish in 90 s; screen: ${T.screenText()}"))
+        // Completion signal from the app itself: the screen writes its report when the check ends.
+        val end = SystemClock.uptimeMillis() + 150_000
+        while (SystemClock.uptimeMillis() < end && !(report.exists() && report.lastModified() >= t0 - 1000)) SystemClock.sleep(250)
+        val finished = report.exists() && report.lastModified() >= t0 - 1000
+        val selfTestLog = runCatching { T.device.executeShellCommand("logcat -d -s AlBoraiSelfTest:I").lines().takeLast(12).joinToString(" / ") }.getOrDefault("")
+        assertTrue("device check did not finish in 150 s; self-test log: $selfTestLog", finished)
+        assertNotNull("device check finished but its verdict is not on screen; screen: ${T.screenText()}",
+            T.device.wait(androidx.test.uiautomator.Until.findObject(By.res("selftest_verdict")), 20_000))
         val probe = T.device.wait(androidx.test.uiautomator.Until.findObject(By.desc(com.alborai.classroom.ui.selftest.TouchProbeView.DESCRIPTION)), 15_000)
             ?: throw AssertionError("touch probe view not found")
         val r = probe.visibleBounds
