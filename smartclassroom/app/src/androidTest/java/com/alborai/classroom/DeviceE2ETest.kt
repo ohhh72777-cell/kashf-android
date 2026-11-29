@@ -241,21 +241,21 @@ class DeviceE2ETest {
     }
 
     @Test fun t12_selfTestScreenAndTouchProbe() {
-        T.launch()
-        T.click("settings")
-        // The device check is the first section of the settings dialog (no scrolling needed).
-        T.click("open_selftest")
-        T.click("selftest_run")
-        assertNotNull(T.device.wait(androidx.test.uiautomator.Until.findObject(By.res("selftest_verdict")), 60_000))
+        // Same entry the release build supports (adb ... --ez self_test true): runs the check at once.
+        val i = android.content.Intent(T.inst.targetContext, MainActivity::class.java)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            .putExtra(MainActivity.EXTRA_SELF_TEST, true)
+        T.inst.targetContext.startActivity(i)
+        assertNotNull("device check finished", T.device.wait(androidx.test.uiautomator.Until.findObject(By.res("selftest_verdict")), 90_000))
         val probe = T.waitRes("touch_probe")
         val r = probe.visibleBounds
         T.device.swipe(r.left + 40, r.centerY(), r.right - 40, r.centerY() + 30, 40)
-        SystemClock.sleep(600)
-        assertNotNull(T.device.findObject(By.textContains("معدل نقاط اللمس")))
+        SystemClock.sleep(800)
+        assertNotNull("touch probe reported", T.device.wait(androidx.test.uiautomator.Until.findObject(By.textContains("معدل نقاط اللمس")), 5_000))
+        assertTrue(java.io.File(T.app.library.exportDir, "device-check.md").readText().contains("تقرير فحص الجهاز"))
         T.shot("t12-device-check")
-        T.log("- t12 شاشة فحص الجهاز: اكتمل الفحص وظهرت نتيجة اختبار اللمس")
+        T.log("- t12 شاشة فحص الجهاز: اكتمل الفحص، وقاس اختبار اللمس الإدخال الحقيقي، وحُفظ التقرير")
         T.click("selftest_close")
-        T.device.pressBack()
     }
 
     @Suppress("unused") private val keep = Bitmap.Config.ARGB_8888 to Canvas()

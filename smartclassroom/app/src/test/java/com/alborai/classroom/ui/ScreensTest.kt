@@ -7,6 +7,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.alborai.classroom.App
@@ -54,6 +55,27 @@ class ScreensTest {
         rule.setContent { AlBoraiTheme { HomeScreen(app, null, emptyList(), {}, { _, _, _, _ -> }, {}) } }
         rule.waitForIdle(); Thread.sleep(500); rule.waitForIdle()
         save("screen-home")
+    }
+
+    @Test fun settingsOpensTheDeviceCheck() {
+        var opened = false
+        rule.setContent { AlBoraiTheme { com.alborai.classroom.ui.home.SettingsDialog(app, onDismiss = {}, onUiScale = {}, onSelfTest = { opened = true }) } }
+        rule.waitForIdle()
+        rule.onNodeWithTag("open_selftest").performClick()
+        rule.waitForIdle()
+        org.junit.Assert.assertTrue("button opens the device check", opened)
+        rule.onNodeWithTag("backup_export").assertExists()
+        rule.onNodeWithTag("backup_restore").assertExists()
+        save("screen-settings")
+    }
+
+    @Test fun deviceCheckScreenRenders() {
+        rule.setContent { AlBoraiTheme { com.alborai.classroom.ui.selftest.SelfTestScreen(app, autoRun = false, onClose = {}) } }
+        repeat(5) { rule.waitForIdle(); Thread.sleep(100) }
+        rule.onNodeWithTag("selftest_results").assertIsDisplayed()
+        rule.onNodeWithTag("selftest_run").assertIsDisplayed()
+        rule.onNodeWithTag("touch_probe").assertIsDisplayed()
+        save("screen-device-check")
     }
 
     @Test fun presenterScreen() {
