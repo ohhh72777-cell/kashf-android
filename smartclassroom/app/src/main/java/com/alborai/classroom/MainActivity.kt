@@ -56,7 +56,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val s = withContext(Dispatchers.IO) { app.db.session().get() }
             session = s
-            if (savedInstanceState == null && s?.active == true && app.settings.autoResume && pendingImports.isEmpty()) {
+            // An explicit request (a file to open, a lesson from a test) wins over resuming the last class.
+            if (savedInstanceState == null && s?.active == true && app.settings.autoResume && pendingImports.isEmpty() && open == null) {
                 open = OpenRequest(s.lessonId, s.page, s.step, s.boardMode)
             }
         }
@@ -111,7 +112,8 @@ class MainActivity : ComponentActivity() {
      * Exit button / Back on the library: wait until every queued stroke is on disk, then leave to
      * the Android home screen. Asks only if something could not be saved (real risk of loss).
      */
-    private fun requestExit() {
+    @androidx.annotation.VisibleForTesting
+    internal fun requestExit() {
         if (exiting) return
         exiting = true
         val app = App.of(this)
@@ -127,14 +129,17 @@ class MainActivity : ComponentActivity() {
         val app = App.of(this)
         open = null // the presenter's close() runs when it leaves the composition
         lifecycleScope.launch {
-            androidx.compose.runtime.withFrameNanos { }; androidx.compose.runtime.withFrameNanos { }
+            // Let the presenter leave the composition (its close() saves and ends the session).
+            kotlinx.coroutines.android.awaitFrame(); kotlinx.coroutines.android.awaitFrame()
             withContext(Dispatchers.IO) {
                 app.inkStore.flush()
                 runCatching { app.serial.submit { }.get(3, java.util.concurrent.TimeUnit.SECONDS) }
                 app.inkStore.flush()
             }
             Log.i("AlBorai", "exit: all ink saved, pending=${app.inkStore.pendingCount}")
-            finishAndRemoveTask()
+            // Back to the Android home screen. (finishAndRemoveTask would also kill the process, like a
+            // swipe from the recent apps; not needed: everything is already on disk.)
+            finish()
         }
     }
 

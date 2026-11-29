@@ -19,7 +19,9 @@ wait_boot() {
 run() { # $1 = -e class value, $2 = label
   echo "### $2" >> "$LOG"
   local o; o=$(adb shell am instrument -w -e class "$1" "$RUNNER" 2>&1); echo "$o" >> "$LOG"
-  if echo "$o" | grep -q "^OK ("; then echo "PASS: $2" | tee -a "$OUT/summary.txt"; else echo "FAIL: $2" | tee -a "$OUT/summary.txt"; FAILS=$((FAILS+1)); echo "$o" | sed -n '/^There w/,$p' | grep -vE "^\s+at (org\.junit|androidx\.test|java\.|jdk\.|android\.app\.Instrumentation|kotlin\.)" | head -60; fi
+  if echo "$o" | grep -q "^OK ("; then echo "PASS: $2" | tee -a "$OUT/summary.txt"; else echo "FAIL: $2" | tee -a "$OUT/summary.txt"; FAILS=$((FAILS+1)); echo "$o" | sed -n '/^There w/,$p' | grep -vE "^\s+at (org\.junit|androidx\.test|java\.|jdk\.|android\.app\.Instrumentation|kotlin\.)" | head -60
+    echo "$o" | grep -E "INSTRUMENTATION_(RESULT|CODE)|shortMsg|longMsg|Process crashed" | head -10
+    echo "--- last test reached / crash (logcat) ---"; adb logcat -d -s AlBoraiTest:I AndroidRuntime:E | tail -40; fi
 }
 
 wait_boot
