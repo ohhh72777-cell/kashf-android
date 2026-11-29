@@ -189,6 +189,12 @@ fun SelfTestScreen(app: App, autoRun: Boolean, onClose: () -> Unit) {
                 if (running) { CircularProgressIndicator(Modifier.padding(start = 8.dp)); Text(progress, color = AB.Primary) }
             }
             saved?.let { Text(it, color = AB.Success) }
+            if (checks.isNotEmpty()) {
+                val f = checks.count { it.status == SelfTest.Status.FAIL }; val w = checks.count { it.status == SelfTest.Status.WARN }
+                // The verdict sits above the details so it is visible without scrolling.
+                Text(if (f > 0) "النتيجة: $f فحص فشل — أرسل التقرير قبل الاعتماد على التطبيق في الحصة." else if (w > 0) "النتيجة: يعمل، مع $w ملاحظة." else "النتيجة: كل الفحوص ناجحة.",
+                    style = MaterialTheme.typography.titleMedium, color = if (f > 0) AB.Danger else AB.Success, modifier = Modifier.padding(top = 8.dp).testTag("selftest_verdict"))
+            }
             Spacer(Modifier.height(12.dp))
             LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("selftest_results")) {
                 items(checks) { c ->
@@ -199,11 +205,6 @@ fun SelfTestScreen(app: App, autoRun: Boolean, onClose: () -> Unit) {
                             Column { Text(c.name, style = MaterialTheme.typography.titleSmall); Text(c.detail, style = MaterialTheme.typography.bodyMedium) }
                         }
                     }
-                }
-                if (checks.isNotEmpty()) item {
-                    val f = checks.count { it.status == SelfTest.Status.FAIL }; val w = checks.count { it.status == SelfTest.Status.WARN }
-                    Text(if (f > 0) "النتيجة: $f فحص فشل — أرسل التقرير قبل الاعتماد على التطبيق في الحصة." else if (w > 0) "النتيجة: يعمل، مع $w ملاحظة." else "النتيجة: كل الفحوص ناجحة.",
-                        style = MaterialTheme.typography.titleMedium, color = if (f > 0) AB.Danger else AB.Success, modifier = Modifier.padding(top = 8.dp).testTag("selftest_verdict"))
                 }
             }
         }

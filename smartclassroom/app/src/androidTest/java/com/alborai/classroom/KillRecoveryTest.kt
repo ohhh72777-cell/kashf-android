@@ -41,7 +41,7 @@ class KillRecoveryTest {
     @Test fun phaseB_verifyRestored() {
         val (id, n) = marker.readText().split(",").map { it.trim().toLong() }
         T.launch() // plain launch, as after a power cut: auto-resume must reopen the class
-        T.waitBoardReady()
+        T.waitBoardReady(60_000) // right after a reboot the system is still busy (dexopt, services)
         assertNotNull("presenter resumed on slide 4", T.device.wait(Until.findObject(By.text("4 من 7")), 10_000))
         val restored = T.bg { T.app.inkStore.load(id, 3) }.size
         T.shot("kill-B-restored")

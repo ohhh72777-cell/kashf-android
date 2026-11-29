@@ -74,7 +74,11 @@ object T {
             if (b != null && b.width > 0 && b.hasPage) { SystemClock.sleep(500); return b }
             SystemClock.sleep(100)
         }
-        throw AssertionError("board not ready")
+        shot("board-not-ready")
+        var where = ""; inst.runOnMainSync { where = resumedActivity()?.javaClass?.simpleName ?: "no resumed activity" }
+        val focus = device.executeShellCommand("dumpsys window").lines().filter { "mCurrentFocus" in it || "mFocusedApp" in it }.joinToString(" | ")
+        val session = runCatching { bg { app.db.session().getSync() } }.getOrNull()
+        throw AssertionError("board not ready after $ms ms; activity=$where; $focus; session=$session")
     }
 
     fun <R> bg(f: () -> R): R = java.util.concurrent.Executors.newSingleThreadExecutor().submit<R> { f() }.get()
