@@ -14,7 +14,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
-        versionName = System.getenv("VERSION_NAME") ?: "0.1.1"
+        versionName = System.getenv("VERSION_NAME") ?: "0.1.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -89,6 +89,8 @@ dependencies {
     ksp("androidx.room:room-compiler:2.8.3")
 
     implementation("androidx.input:input-motionprediction:1.0.1")
+    // Front-buffer ("low latency") drawing of the live pen stroke, Android 10+.
+    implementation("androidx.graphics:graphics-core:1.0.4")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0") {
         // BouncyCastle is only used by PdfBox for encrypted/signed PDFs. The app refuses
         // password-protected PDFs, and BouncyCastle 1.72 has known vulnerabilities (OSV scan):

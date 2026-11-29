@@ -34,8 +34,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.NavigateBefore
 import androidx.compose.material.icons.automirrored.filled.NavigateNext
+import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
@@ -54,11 +56,14 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FlashlightOn
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Functions
 import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureAsPdf
@@ -119,6 +124,7 @@ import com.alborai.classroom.doc.CompatIssue
 import com.alborai.classroom.doc.Exporter
 import com.alborai.classroom.doc.PdfTextSearch
 import com.alborai.classroom.ink.PAGE_UNITS
+import com.alborai.classroom.ui.board.BoardHost
 import com.alborai.classroom.ui.board.BoardView
 import com.alborai.classroom.ui.board.Tool
 import com.alborai.classroom.ui.home.ConfirmDialog
@@ -149,7 +155,7 @@ private sealed class PDialog {
 }
 
 @Composable
-fun PresenterScreen(app: App, lessonId: Long, startPage: Int?, startStep: Int, startBoard: Boolean, onClose: () -> Unit) {
+fun PresenterScreen(app: App, lessonId: Long, startPage: Int?, startStep: Int, startBoard: Boolean, onClose: () -> Unit, onExit: () -> Unit = onClose) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     val settings = app.settings
@@ -175,14 +181,19 @@ fun PresenterScreen(app: App, lessonId: Long, startPage: Int?, startStep: Int, s
     var paused by remember { mutableStateOf(false) }
     var shapeTool by remember { mutableStateOf(Tool.LINE) }
 
+    val host = remember { BoardHost(ctx, app.fonts.typeface("Cambria Math", false, false, false), settings.lowLatencyInk) }
     val view = remember {
-        BoardView(ctx, app.fonts.typeface("Cambria Math", false, false, false)).apply {
+        host.board.apply {
             usePrediction = settings.motionPrediction
             multiWriter = settings.multiWriter
             palmErase = settings.palmErase
             eraserRadius = settings.eraserRadius
         }
     }
+    // Exit the app: the visible page is queued for saving first; MainActivity waits for the disk.
+    fun exit() { c.persistInk(); onExit() }
+    // Android Back on a whiteboard returns to the lesson (same slide); otherwise MainActivity handles it.
+    androidx.activity.compose.BackHandler(enabled = c.boardMode) { c.closeBoard() }
     LaunchedEffect(Unit) {
         c.view = view
         view.listener = object : BoardView.Listener {
@@ -194,6 +205,7 @@ fun PresenterScreen(app: App, lessonId: Long, startPage: Int?, startStep: Int, s
             override fun onViewportChanged() = c.onViewportChanged()
             override fun onCompassStage(stage: Int) { toast = "الآن اسحب حول المركز لرسم القوس أو الدائرة" }
             override fun onTap() { chrome = !chrome }
+            override fun onTouchDown() { if (showOptions) showOptions = false }
         }
         // Wait for layout so the first page renders at the real screen width.
         while (view.width == 0) delay(16)
@@ -222,7 +234,7 @@ fun PresenterScreen(app: App, lessonId: Long, startPage: Int?, startStep: Int, s
     }
 
     Box(Modifier.fillMaxSize().background(Color(0xFF262A30))) {
-        AndroidView({ view }, Modifier.fillMaxSize().testTag("board").semantics { contentDescription = "board" })
+        AndroidView({ host }, Modifier.fillMaxSize().testTag("board").semantics { contentDescription = "board" })
 
         // ------------------------------------------------ loading / error
         if (c.loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = AB.Accent) }
@@ -259,7 +271,7 @@ fun PresenterScreen(app: App, lessonId: Long, startPage: Int?, startStep: Int, s
                 BarButton(Icons.Filled.Close, "إغلاق", Modifier.testTag("close")) { onClose() }
                 Spacer(Modifier.width(8.dp))
                 Text(c.lesson?.title ?: "", color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, modifier = Modifier.weight(1f))
-                if (c.boardMode) Text("السبورة الجانبية", color = AB.Accent, style = MaterialTheme.typography.titleSmall)
+                if (c.boardMode) Text(if (c.boardKind == BoardKind.TEMP) "صفحة مؤقتة" else "سبورة بيضاء", color = AB.Accent, style = MaterialTheme.typography.titleSmall)
                 if (c.approximate && !c.boardMode) {
                     TextButton(onClick = { dialog = PDialog.Compat }) {
                         Text(if (c.issues.any { it.severity != CompatIssue.Severity.INFO }) "⚠ تقرير التوافق" else "تقرير التوافق", color = AB.Accent)
@@ -277,51 +289,69 @@ fun PresenterScreen(app: App, lessonId: Long, startPage: Int?, startStep: Int, s
             }
         }
 
-        // ------------------------------------------------ side toolbar
-        val toolbarAlign = if (settings.toolbarOnLeft) Alignment.CenterEnd else Alignment.CenterStart // RTL: Start = right
-        Row(Modifier.align(toolbarAlign).padding(start = 10.dp, end = 10.dp, top = 72.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(color = AB.ToolbarBg, shape = RoundedCornerShape(20.dp), shadowElevation = 6.dp) {
-                Column(
-                    Modifier.padding(6.dp).verticalScroll(rememberScrollState()),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    ToolBtn(if (toolbarOpen) Icons.Filled.ChevronRight else Icons.Filled.ChevronLeft, if (toolbarOpen) "طي الأدوات" else "الأدوات", false) { toolbarOpen = !toolbarOpen }
-                    if (toolbarOpen) {
-                        fun pick(t: Tool) { if (tool == t) showOptions = !showOptions else { tool = t; showOptions = t.draws || t.isShape || t == Tool.ERASER } }
-                        ToolBtn(Icons.Filled.PanTool, "عرض وتنقل", tool == Tool.VIEW, "tool_view") { tool = Tool.VIEW; showOptions = false }
-                        ToolBtn(Icons.Filled.Edit, "قلم", tool == Tool.PEN, "tool_pen", dot = Color(penColor)) { pick(Tool.PEN) }
-                        ToolBtn(Icons.Filled.BorderColor, "تمييز", tool == Tool.HIGHLIGHTER, "tool_hl", dot = Color(hlColor)) { pick(Tool.HIGHLIGHTER) }
-                        ToolBtn(Icons.Filled.CleaningServices, if (tool == Tool.STROKE_ERASER) "ممحاة الخط" else "ممحاة", tool == Tool.ERASER || tool == Tool.STROKE_ERASER, "tool_eraser") {
-                            if (tool == Tool.ERASER || tool == Tool.STROKE_ERASER) showOptions = !showOptions else { tool = Tool.ERASER; showOptions = true }
-                        }
-                        ToolBtn(Icons.Filled.Gesture, "تحديد", tool == Tool.LASSO, "tool_lasso") { tool = Tool.LASSO; showOptions = false }
-                        ToolBtn(Icons.Filled.Category, "أشكال", tool.isShape, "tool_shapes") { if (tool.isShape) showOptions = !showOptions else { tool = shapeTool; showOptions = true } }
-                        ToolBtn(Icons.Filled.Architecture, "فرجار", tool == Tool.COMPASS, "tool_compass") { tool = Tool.COMPASS; showOptions = false }
-                        ToolBtn(Icons.Filled.Straighten, "مسطرة", ruler, "tool_ruler") { ruler = !ruler }
-                        ToolBtn(Icons.Filled.Speed, "منقلة", protractor, "tool_protractor") { protractor = !protractor }
-                        ToolBtn(Icons.Filled.Functions, "رموز ونص", tool == Tool.TEXT, "tool_text") { tool = Tool.TEXT; showOptions = false; toast = "اضغط مكان كتابة الرمز" }
-                        HorizontalDivider(Modifier.width(44.dp).padding(vertical = 4.dp), color = Color.White.copy(alpha = 0.2f))
-                        ToolBtn(Icons.Filled.AdsClick, "ليزر", tool == Tool.LASER, "tool_laser") { tool = Tool.LASER; showOptions = false }
-                        ToolBtn(Icons.Filled.FlashlightOn, "كشّاف", tool == Tool.SPOTLIGHT, "tool_spot") { tool = Tool.SPOTLIGHT; showOptions = false; toast = "اسحب لتحريك الضوء، وبإصبعين لتغيير حجمه" }
-                        ToolBtn(Icons.Filled.VisibilityOff, "إخفاء جزء", tool == Tool.MASK, "tool_mask") { tool = Tool.MASK; showOptions = false; toast = "ارسم مستطيلًا فوق الجزء المراد إخفاؤه" }
-                        ToolBtn(Icons.Filled.Visibility, "كشف", tool == Tool.REVEAL, "tool_reveal") { tool = Tool.REVEAL; showOptions = false; toast = "اضغط على الجزء المخفي لكشفه" }
-                        ToolBtn(Icons.Filled.ViewDay, "ستارة", curtain, "tool_curtain") { curtain = !curtain }
-                        HorizontalDivider(Modifier.width(44.dp).padding(vertical = 4.dp), color = Color.White.copy(alpha = 0.2f))
-                        ToolBtn(Icons.AutoMirrored.Filled.Undo, "تراجع", false, "undo", enabled = c.canUndo) { view.undo(); c.refreshUndo() }
-                        ToolBtn(Icons.AutoMirrored.Filled.Redo, "إعادة", false, "redo", enabled = c.canRedo) { view.redo(); c.refreshUndo() }
-                        ToolBtn(Icons.Filled.DeleteSweep, "مسح الصفحة", false, "clear") { if (settings.confirmClear) dialog = PDialog.ClearConfirm else view.clearPage() }
-                        ToolBtn(Icons.Filled.ZoomOutMap, "إلغاء التكبير", false, "zoom_reset") { view.resetZoom() }
-                    }
+        // ------------------------------------------------ floating toolbar
+        fun pick(t: Tool) { if (tool == t) showOptions = !showOptions else { tool = t; showOptions = t.draws || t.isShape || t == Tool.ERASER } }
+        val isBoardLesson = c.lesson?.type == LessonType.BOARD
+        val primary = listOf(
+            TbItem(Icons.Filled.PanTool, "عرض", "tool_view", tool == Tool.VIEW) { tool = Tool.VIEW; showOptions = false },
+            TbItem(Icons.Filled.Edit, "قلم", "tool_pen", tool == Tool.PEN, dot = Color(penColor)) { pick(Tool.PEN) },
+            TbItem(Icons.Filled.Palette, "اللون", "pen_color", dot = Color(if (tool == Tool.HIGHLIGHTER) hlColor or 0xFF000000.toInt() else penColor)) {
+                // Colour without leaving the class: choosing a colour while erasing switches back to the pen.
+                if (tool != Tool.PEN && tool != Tool.HIGHLIGHTER && !tool.isShape) { tool = Tool.PEN; showOptions = true } else showOptions = !showOptions
+            },
+            TbItem(Icons.Filled.CleaningServices, if (tool == Tool.STROKE_ERASER) "ممحاة الخط" else "ممحاة", "tool_eraser", tool == Tool.ERASER || tool == Tool.STROKE_ERASER) {
+                if (tool == Tool.ERASER || tool == Tool.STROKE_ERASER) showOptions = !showOptions else { tool = Tool.ERASER; showOptions = true }
+            },
+            TbItem(Icons.AutoMirrored.Filled.Undo, "تراجع", "undo", enabled = c.canUndo) { view.undo(); c.refreshUndo() },
+            TbItem(Icons.AutoMirrored.Filled.Redo, "إعادة", "redo", enabled = c.canRedo) { view.redo(); c.refreshUndo() },
+            if (isBoardLesson) TbItem(Icons.AutoMirrored.Filled.NoteAdd, "صفحة جديدة", "whiteboard") { c.addLessonBoardPage() }
+            else TbItem(Icons.Filled.Dashboard, if (c.boardMode) "للدرس" else "سبورة", "whiteboard", c.boardMode) { c.toggleBoard() },
+            TbItem(Icons.AutoMirrored.Filled.NavigateBefore, "السابق", "fb_prev") { c.prev() },
+            TbItem(Icons.AutoMirrored.Filled.NavigateNext, "التالي", "fb_next") { c.next() },
+            TbItem(Icons.AutoMirrored.Filled.ExitToApp, "خروج", "exit") { exit() },
+        )
+        val extra = listOf(
+            TbItem(Icons.Filled.BorderColor, "تمييز", "tool_hl", tool == Tool.HIGHLIGHTER, dot = Color(hlColor)) { pick(Tool.HIGHLIGHTER) },
+            TbItem(Icons.Filled.Gesture, "تحديد", "tool_lasso", tool == Tool.LASSO) { tool = Tool.LASSO; showOptions = false },
+            TbItem(Icons.Filled.Category, "أشكال", "tool_shapes", tool.isShape) { if (tool.isShape) showOptions = !showOptions else { tool = shapeTool; showOptions = true } },
+            TbItem(Icons.Filled.Architecture, "فرجار", "tool_compass", tool == Tool.COMPASS) { tool = Tool.COMPASS; showOptions = false },
+            TbItem(Icons.Filled.Straighten, "مسطرة", "tool_ruler", ruler) { ruler = !ruler },
+            TbItem(Icons.Filled.Speed, "منقلة", "tool_protractor", protractor) { protractor = !protractor },
+            TbItem(Icons.Filled.Functions, "رموز ونص", "tool_text", tool == Tool.TEXT) { tool = Tool.TEXT; showOptions = false; toast = "اضغط مكان كتابة الرمز" },
+            TbItem(Icons.Filled.AdsClick, "ليزر", "tool_laser", tool == Tool.LASER) { tool = Tool.LASER; showOptions = false },
+            TbItem(Icons.Filled.FlashlightOn, "كشّاف", "tool_spot", tool == Tool.SPOTLIGHT) { tool = Tool.SPOTLIGHT; showOptions = false; toast = "اسحب لتحريك الضوء، وبإصبعين لتغيير حجمه" },
+            TbItem(Icons.Filled.VisibilityOff, "إخفاء جزء", "tool_mask", tool == Tool.MASK) { tool = Tool.MASK; showOptions = false; toast = "ارسم مستطيلًا فوق الجزء المراد إخفاؤه" },
+            TbItem(Icons.Filled.Visibility, "كشف", "tool_reveal", tool == Tool.REVEAL) { tool = Tool.REVEAL; showOptions = false; toast = "اضغط على الجزء المخفي لكشفه" },
+            TbItem(Icons.Filled.ViewDay, "ستارة", "tool_curtain", curtain) { curtain = !curtain },
+            TbItem(Icons.Filled.DeleteSweep, "مسح الصفحة", "clear") { if (settings.confirmClear) dialog = PDialog.ClearConfirm else view.clearPage() },
+            TbItem(Icons.Filled.ZoomOutMap, "إلغاء التكبير", "zoom_reset") { view.resetZoom() },
+            TbItem(if (chrome) Icons.Filled.Fullscreen else Icons.Filled.FullscreenExit, if (chrome) "ملء الشاشة" else "الأشرطة", "fullscreen", !chrome) { chrome = !chrome },
+        )
+        val total = if (c.boardMode) c.boardPages else c.pageCount
+        val cur = (if (c.boardMode) c.boardPage else c.page) + 1
+        FloatingToolbar(settings, primary, extra, "$cur من $total", topInset = if (chrome) 56.dp else 0.dp, options = if (!showOptions) null else { {
+            ToolOptions(
+                tool, penColor, penWidth, hlColor, hlWidth, smart, view.eraserRadius,
+                onPenColor = { penColor = it }, onPenWidth = { penWidth = it }, onHlColor = { hlColor = it }, onHlWidth = { hlWidth = it },
+                onSmart = { smart = it }, onEraser = { t, r -> tool = t; view.eraserRadius = r; settings.eraserRadius = r },
+                onShape = { shapeTool = it; tool = it },
+            )
+        } })
+
+        // ------------------------------------------------ whiteboard bar
+        if (c.boardMode) {
+            Surface(color = AB.ToolbarBg, shape = RoundedCornerShape(18.dp), shadowElevation = 6.dp,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = if (chrome) 64.dp else 8.dp).testTag("board_bar")) {
+                Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val chipColors = androidx.compose.material3.FilterChipDefaults.filterChipColors(labelColor = Color.White, selectedContainerColor = AB.Accent, selectedLabelColor = Color.Black)
+                    FilterChip(c.boardKind == BoardKind.LESSON, { c.openBoard(BoardKind.LESSON) }, { Text("سبورة الدرس") }, colors = chipColors, modifier = Modifier.testTag("board_lesson"))
+                    FilterChip(c.boardKind == BoardKind.TEMP, { c.openBoard(BoardKind.TEMP) }, { Text("صفحة مؤقتة") }, colors = chipColors, modifier = Modifier.testTag("board_temp"))
+                    Text(if (c.boardKind == BoardKind.TEMP) "تُمسح عند إغلاق الدرس" else "تُحفظ مع الدرس، منفصلة عن الشرائح", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
+                    TextButton(onClick = { c.addBoardPage() }, modifier = Modifier.testTag("add_board_page")) { Text("+ صفحة", color = Color.White) }
+                    TextButton(onClick = { dialog = PDialog.BoardBg }, modifier = Modifier.testTag("board_bg")) { Text("الخلفية", color = Color.White) }
+                    TextButton(onClick = { dialog = PDialog.Export }, modifier = Modifier.testTag("board_export")) { Text("تصدير PDF", color = Color.White) }
+                    Button(onClick = { c.closeBoard() }, modifier = Modifier.testTag("board_back")) { Text("العودة للدرس") }
                 }
-            }
-            if (showOptions && toolbarOpen) {
-                Spacer(Modifier.width(8.dp))
-                ToolOptions(
-                    tool, penColor, penWidth, hlColor, hlWidth, smart, view.eraserRadius,
-                    onPenColor = { penColor = it }, onPenWidth = { penWidth = it }, onHlColor = { hlColor = it }, onHlWidth = { hlWidth = it },
-                    onSmart = { smart = it }, onEraser = { t, r -> tool = t; view.eraserRadius = r; settings.eraserRadius = r },
-                    onShape = { shapeTool = it; tool = it },
-                )
             }
         }
 
@@ -360,17 +390,13 @@ fun PresenterScreen(app: App, lessonId: Long, startPage: Int?, startStep: Int, s
                     BarButton(Icons.Filled.Pause, "إيقاف مؤقت", Modifier.testTag("pause")) { paused = true }
                     Spacer(Modifier.width(18.dp))
                     BigNav(Icons.AutoMirrored.Filled.NavigateBefore, "السابق", "prev") { c.prev() }
-                    val total = if (c.boardMode) c.boardPages else c.pageCount
-                    val cur = (if (c.boardMode) c.boardPage else c.page) + 1
                     Column(Modifier.width(150.dp).clickable { dialog = PDialog.GoTo }.testTag("counter"), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("$cur من $total", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                         if (c.steps > 0) Text("خطوة ${c.step} من ${c.steps}", color = AB.Accent, style = MaterialTheme.typography.labelMedium)
                     }
                     BigNav(Icons.AutoMirrored.Filled.NavigateNext, "التالي", "next") { c.next() }
-                    Spacer(Modifier.width(18.dp))
-                    BarButton(Icons.Filled.Dashboard, if (c.boardMode) "العودة للدرس" else "سبورة جانبية", Modifier.testTag("mathboard"), highlighted = c.boardMode) { c.toggleBoard() }
-                    if (c.boardMode) TextButton(onClick = { c.addBoardPage() }, modifier = Modifier.testTag("add_board_page")) { Text("+ صفحة", color = Color.White) }
                     if (c.lesson?.type == LessonType.BOARD && !c.boardMode) {
+                        Spacer(Modifier.width(18.dp))
                         TextButton(onClick = { c.addLessonBoardPage() }, modifier = Modifier.testTag("add_page")) { Text("+ صفحة", color = Color.White) }
                         TextButton(onClick = { dialog = PDialog.BoardBg }) { Text("الخلفية", color = Color.White) }
                     }
@@ -653,6 +679,14 @@ private fun PerfDialog(app: App, c: PresenterController, view: BoardView, onDism
                 PerfRow("زمن فتح الملف", "${c.lastOpenMs} مللي ثانية")
                 PerfRow("زمن رسم آخر صفحة", "${c.lastRenderMs} مللي ثانية")
                 PerfRow("التأخير داخل التطبيق (لمس ← رسم)", lat?.let { "متوسط ${"%.1f".format(it.first)} / أقصى ${it.second} مللي ثانية" } ?: "اكتب على الصفحة لقياسه")
+                val pm = view.metrics.snapshot()
+                PerfRow("طريقة رسم القلم", if (view.inkPath == BoardView.InkPath.FRONT && view.frontInk != null) "منخفض التأخير" else "عادي محسّن")
+                if (pm.points > 0) {
+                    PerfRow("معدل نقاط اللمس", "${"%.0f".format(pm.pointsPerSec)} نقطة/ثانية، فجوات: ${pm.gaps}")
+                    PerfRow("من اللمسة حتى الرسم (P95)", "${"%.1f".format(pm.drawP95)} ms (متوسط ${"%.1f".format(pm.drawAvg)})")
+                    PerfRow("إطارات فائتة أثناء الكتابة", "${pm.droppedFrames} من ${pm.frames + pm.droppedFrames}")
+                }
+                PerfRow("فتح السبورة البيضاء", if (c.lastBoardOpenMs > 0) "${c.lastBoardOpenMs} مللي ثانية" else "—")
                 PerfRow("آخر حفظ تلقائي", "${app.inkStore.lastSaveMs} مللي ثانية (${app.inkStore.saveCount} عملية حفظ)")
                 PerfRow("الذاكرة المستخدمة", "${(rt.totalMemory() - rt.freeMemory()) / 1048576} / ${rt.maxMemory() / 1048576} ميجابايت")
                 PerfRow("دقة الشاشة", "${view.rootView.width} × ${view.rootView.height}")
@@ -679,7 +713,7 @@ private fun ExportDialog(app: App, c: PresenterController, onDismiss: () -> Unit
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("تصدير نسخة من الدرس مع الشرح") },
+        title = { Text(if (c.boardMode) "تصدير صفحات السبورة PDF" else "تصدير نسخة من الدرس مع الشرح") },
         text = {
             Column(Modifier.width(560.dp)) {
                 Text("يُنشأ ملف PDF جديد يحتوي كل صفحة مع كتابتك عليها (الكتابة محفوظة كخطوط Vector). الملف الأصلي لا يتغير.", color = AB.Muted)
@@ -690,13 +724,16 @@ private fun ExportDialog(app: App, c: PresenterController, onDismiss: () -> Unit
         },
         confirmButton = {
             if (file == null) Button(enabled = progress == null, onClick = {
-                val src = c.source0 ?: return@Button
-                app.inkStore.flush()
+                // On a whiteboard: its pages; otherwise the lesson's slides.
+                val src = c.shownSource ?: return@Button
+                val offset = c.shownInkOffset
+                val suffix = when { !c.boardMode -> " - مع الشرح.pdf"; c.boardKind == BoardKind.TEMP -> " - صفحة مؤقتة.pdf"; else -> " - السبورة.pdf" }
+                c.persistInk(); app.inkStore.flush()
                 scope.launch {
-                    val name = (c.lesson?.title ?: "درس").replace(Regex("[\\\\/:*?\"<>|]"), "_") + " - مع الشرح.pdf"
+                    val name = (c.lesson?.title ?: "درس").replace(Regex("[\\\\/:*?\"<>|]"), "_") + suffix
                     val out = File(app.library.exportDir, name)
                     file = withContext(Dispatchers.IO) {
-                        runCatching { Exporter.exportAnnotated(src, c.lessonId, app.inkStore, out) { i, n -> progress = "جارٍ التصدير: صفحة ${i + 1} من $n" } }.getOrNull()
+                        runCatching { Exporter.exportAnnotated(src, c.lessonId, app.inkStore, out, offset) { i, n -> progress = "جارٍ التصدير: صفحة ${i + 1} من $n" } }.getOrNull()
                     }
                     progress = if (file == null) "تعذر التصدير" else null
                 }

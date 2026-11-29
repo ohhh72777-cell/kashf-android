@@ -231,4 +231,13 @@ class InkStore(private val db: AppDatabase) {
 
     /** Pages whose latest ink is not yet on disk. */
     val pendingCount: Int get() = synchronized(this) { pending.size }
+
+    /**
+     * Deletes saved pages [from]..[to] of a lesson (used for the temporary whiteboard). Runs on the
+     * saver thread, after every write queued before it, and drops queued writes in the range.
+     */
+    fun deletePages(lesson: Long, from: Int, to: Int) {
+        synchronized(this) { pending.keys.removeAll { it.first == lesson && it.second in from..to } }
+        exec.execute { runCatching { db.ink().deleteRange(lesson, from, to) }.onFailure { Log.e("InkStore", "delete failed", it) } }
+    }
 }

@@ -3,7 +3,11 @@ package com.alborai.classroom
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import android.view.WindowManager
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.platform.testTag
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -37,6 +41,10 @@ class MainActivity : ComponentActivity() {
     private var uiScale by mutableStateOf(1f)
     private var selfTestAuto by mutableStateOf(false)
     private var showSelfTest by mutableStateOf(false)
+    private var showPenTest by mutableStateOf(false)
+    /** Pages whose ink could not be written when the teacher pressed Exit (0 = no problem). */
+    private var exitProblem by mutableStateOf(0)
+    private var exiting by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,22 +71,70 @@ class MainActivity : ComponentActivity() {
                         session = withContext(Dispatchers.IO) { app.db.session().get() }
                     }
                 }
-                if (selfTestAuto || showSelfTest) {
+                if (showPenTest) {
+                    BackHandler { showPenTest = false }
+                    com.alborai.classroom.ui.selftest.PenTestScreen(app, onClose = { showPenTest = false })
+                } else if (selfTestAuto || showSelfTest) {
                     BackHandler { selfTestAuto = false; showSelfTest = false }
-                    com.alborai.classroom.ui.selftest.SelfTestScreen(app, autoRun = selfTestAuto, onClose = { selfTestAuto = false; showSelfTest = false })
+                    com.alborai.classroom.ui.selftest.SelfTestScreen(app, autoRun = selfTestAuto, onClose = { selfTestAuto = false; showSelfTest = false }, onPenTest = { showPenTest = true })
                 } else if (req != null) {
                     BackHandler { open = null }
-                    PresenterScreen(app, req.lessonId, req.page, req.step, req.board, onClose = { open = null })
+                    PresenterScreen(app, req.lessonId, req.page, req.step, req.board, onClose = { open = null }, onExit = { requestExit() })
                 } else {
                     HomeScreen(
                         app, session, pendingImports, onImportsConsumed = { pendingImports = emptyList() },
                         onOpen = { id, page, step, board -> open = OpenRequest(id, page, step, board) },
                         onSettings = { showSettings = true },
+                        onExit = { requestExit() },
                     )
+                    // Android Back on the library leaves the app (after saving), no Force Stop needed.
+                    BackHandler { requestExit() }
                 }
-                if (showSettings) SettingsDialog(app, onDismiss = { showSettings = false }, onUiScale = { uiScale = it }, onSelfTest = { showSettings = false; showSelfTest = true })
+                if (showSettings) SettingsDialog(app, onDismiss = { showSettings = false }, onUiScale = { uiScale = it }, onSelfTest = { showSettings = false; showSelfTest = true },
+                    onPenTest = { showSettings = false; showPenTest = true })
+                if (exiting) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xAA000000)), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    androidx.compose.material3.Text("جارٍ حفظ الكتابة…", color = androidx.compose.ui.graphics.Color.White, style = androidx.compose.material3.MaterialTheme.typography.headlineSmall)
+                }
+                if (exitProblem > 0) androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { exitProblem = 0 },
+                    title = { androidx.compose.material3.Text("لم يكتمل حفظ الكتابة") },
+                    text = { androidx.compose.material3.Text("تعذر حفظ كتابة $exitProblem صفحة حتى الآن (غالبًا مساحة التخزين ممتلئة). إذا خرجت الآن قد تُفقد هذه الكتابة. التطبيق يعيد المحاولة تلقائيًا.") },
+                    confirmButton = { androidx.compose.material3.Button(onClick = { exitProblem = 0; requestExit() }, modifier = androidx.compose.ui.Modifier.testTag("exit_retry")) { androidx.compose.material3.Text("إعادة المحاولة") } },
+                    dismissButton = { androidx.compose.material3.TextButton(onClick = { exitProblem = 0; finishExit() }, modifier = androidx.compose.ui.Modifier.testTag("exit_anyway")) { androidx.compose.material3.Text("خروج دون حفظ") } },
+                )
               }
             }
+        }
+    }
+
+    /**
+     * Exit button / Back on the library: wait until every queued stroke is on disk, then leave to
+     * the Android home screen. Asks only if something could not be saved (real risk of loss).
+     */
+    private fun requestExit() {
+        if (exiting) return
+        exiting = true
+        val app = App.of(this)
+        lifecycleScope.launch {
+            val pending = withContext(Dispatchers.IO) { app.inkStore.flush(); app.inkStore.pendingCount }
+            exiting = false
+            if (pending > 0) exitProblem = pending else finishExit()
+        }
+    }
+
+    /** Closes the lesson (saves, ends the session, deletes the temporary whiteboard) and leaves. */
+    private fun finishExit() {
+        val app = App.of(this)
+        open = null // the presenter's close() runs when it leaves the composition
+        lifecycleScope.launch {
+            androidx.compose.runtime.withFrameNanos { }; androidx.compose.runtime.withFrameNanos { }
+            withContext(Dispatchers.IO) {
+                app.inkStore.flush()
+                runCatching { app.serial.submit { }.get(3, java.util.concurrent.TimeUnit.SECONDS) }
+                app.inkStore.flush()
+            }
+            Log.i("AlBorai", "exit: all ink saved, pending=${app.inkStore.pendingCount}")
+            finishAndRemoveTask()
         }
     }
 

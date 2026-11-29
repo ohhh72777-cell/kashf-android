@@ -143,7 +143,7 @@ class TouchProbeView(context: Context, private val onUpdate: (List<String>) -> U
 }
 
 @Composable
-fun SelfTestScreen(app: App, autoRun: Boolean, onClose: () -> Unit) {
+fun SelfTestScreen(app: App, autoRun: Boolean, onClose: () -> Unit, onPenTest: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var running by remember { mutableStateOf(false) }
@@ -217,7 +217,10 @@ fun SelfTestScreen(app: App, autoRun: Boolean, onClose: () -> Unit) {
             Box(Modifier.fillMaxWidth().weight(1f).border(2.dp, AB.Primary, RoundedCornerShape(12.dp))) {
                 AndroidView({ probe }, Modifier.fillMaxSize().padding(2.dp).testTag("touch_probe"))
             }
-            TextButton(onClick = { probe.clear() }) { Text("مسح ومحاولة جديدة") }
+            Row {
+                TextButton(onClick = { probe.clear() }) { Text("مسح ومحاولة جديدة") }
+                OutlinedButton(onClick = onPenTest, modifier = Modifier.testTag("open_pentest2")) { Text("قياس سرعة القلم بالتفصيل (قبل/بعد)") }
+            }
             for (t in touch) Text("• $t", style = MaterialTheme.typography.bodyMedium)
         }
     }

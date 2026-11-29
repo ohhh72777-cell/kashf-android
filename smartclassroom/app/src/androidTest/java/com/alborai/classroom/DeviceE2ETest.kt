@@ -216,6 +216,7 @@ class DeviceE2ETest {
     }
 
     @Test fun t10_whiteboardAndMathTools() {
+        T.app.settings.toolbarExpanded = true // ruler, protractor and shapes are in the expanded toolbar
         val l = kotlinx.coroutines.runBlocking { T.app.library.createBoard("سبورة اختبار", "axes", null) }
         T.launch(l.id)
         val board = T.waitBoardReady()
@@ -231,6 +232,7 @@ class DeviceE2ETest {
         T.click("add_page"); SystemClock.sleep(800)
         assertNotNull(T.device.findObject(By.text("2 من 2")))
         T.click("close")
+        T.app.settings.toolbarExpanded = false
     }
 
     @Test fun t11_builtInDeviceCheckPasses() {
@@ -257,6 +259,178 @@ class DeviceE2ETest {
         T.shot("t12-device-check")
         T.log("- t12 شاشة فحص الجهاز: اكتمل الفحص، وقاس اختبار اللمس الإدخال الحقيقي، وحُفظ التقرير")
         T.click("selftest_close")
+    }
+
+    // ================================================================== 0.1.2
+
+    private fun stroke(board: com.alborai.classroom.ui.board.BoardView, fx0: Float, fy: Float, fx1: Float, n: Int = 60, up: Boolean = true): Long {
+        val loc = IntArray(2); T.inst.runOnMainSync { board.getLocationOnScreen(loc) }
+        val ua = T.inst.uiAutomation
+        val down = SystemClock.uptimeMillis()
+        val y = loc[1] + board.height * fy
+        fun e(action: Int, t: Long, x: Float, yy: Float) = MotionEvent.obtain(down, t, action, x, yy, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
+        fun x(i: Int) = loc[0] + board.width * (fx0 + (fx1 - fx0) * i / n)
+        ua.injectInputEvent(e(MotionEvent.ACTION_DOWN, down, x(0), y), true)
+        for (i in 1..n) ua.injectInputEvent(e(MotionEvent.ACTION_MOVE, SystemClock.uptimeMillis(), x(i), y + (if (i % 10 < 5) i % 5 else 5 - i % 5) * 6f), true)
+        if (up) ua.injectInputEvent(e(MotionEvent.ACTION_UP, SystemClock.uptimeMillis(), x(n), y), true)
+        return down
+    }
+
+    private fun appGone(ms: Long = 8000): Boolean {
+        val end = SystemClock.uptimeMillis() + ms
+        while (SystemClock.uptimeMillis() < end) { if (T.activity() == null) return true; SystemClock.sleep(100) }
+        return false
+    }
+
+    @Test fun t13_exitButtonRightAfterWritingLosesNothing() {
+        val l = T.importFixture("lesson.pptx")
+        T.launch(l.id, 1)
+        val board = T.waitBoardReady()
+        T.click("tool_pen")
+        stroke(board, 0.15f, 0.4f, 0.5f); stroke(board, 0.15f, 0.5f, 0.5f); stroke(board, 0.15f, 0.6f, 0.5f)
+        // Exit at once: no waiting for the 0.4 s autosave.
+        val t0 = SystemClock.uptimeMillis()
+        T.waitRes("exit").click()
+        assertTrue("activity finished without Force Stop", appGone())
+        val exitMs = SystemClock.uptimeMillis() - t0
+        SystemClock.sleep(500)
+        val fg = T.device.currentPackageName
+        val saved = T.bg { T.app.inkStore.load(l.id, 1) }.size
+        val session = T.bg { T.app.db.session().getSync() }
+        T.log("- t13 زر الخروج بعد الكتابة مباشرة: أُغلق التطبيق خلال $exitMs ms، الواجهة الآن: $fg، خطوط محفوظة = $saved من 3، الحصة نشطة = ${session?.active}")
+        assertEquals(3, saved)
+        assertTrue("left the app", fg != T.app.packageName)
+        // Come back: the strokes are on the slide.
+        T.launch(l.id, 1)
+        val again = T.waitBoardReady()
+        var shown = 0; T.inst.runOnMainSync { shown = again.ink.items.size }
+        T.shot("t13-after-exit-and-return")
+        T.log("- t13 بعد إعادة فتح التطبيق والدرس: الخطوط الظاهرة على الشريحة = $shown")
+        assertEquals(3, shown)
+        T.click("close")
+    }
+
+    @Test fun t14_androidBackLeavesTheApp() {
+        val l = T.importFixture("lesson.pptx")
+        T.launch(l.id, 2)
+        val board = T.waitBoardReady()
+        T.click("tool_pen")
+        stroke(board, 0.2f, 0.5f, 0.6f)
+        T.device.pressBack() // presenter -> library
+        assertNotNull("library shown", T.device.wait(androidx.test.uiautomator.Until.findObject(By.res("home_exit")), 8000))
+        T.device.pressBack() // library -> leave the app
+        assertTrue("activity finished", appGone())
+        val saved = T.bg { T.app.inkStore.load(l.id, 2) }.size
+        T.log("- t14 زر الرجوع في Android: من الدرس إلى المكتبة ثم خروج من التطبيق؛ الخط محفوظ = $saved")
+        assertEquals(1, saved)
+    }
+
+    @Test fun t15_whiteboardQuickReturnsToSameSlideAndTempIsNotKept() {
+        val l = T.importFixture("lesson.pptx")
+        T.launch(l.id, 3)
+        val board = T.waitBoardReady()
+        T.click("tool_pen")
+        stroke(board, 0.2f, 0.5f, 0.6f)
+        SystemClock.sleep(300)
+        var slideInk: Any? = null; T.inst.runOnMainSync { slideInk = board.ink }
+        // Whiteboard: time from the tap to a white page ready for the pen.
+        val btn = T.waitRes("whiteboard")
+        val t0 = SystemClock.uptimeMillis(); btn.click()
+        var ready = false
+        while (!ready && SystemClock.uptimeMillis() - t0 < 5000) { T.inst.runOnMainSync { ready = board.ink !== slideInk && board.hasPage }; if (!ready) SystemClock.sleep(10) }
+        val openMs = SystemClock.uptimeMillis() - t0
+        T.log("- t15 فتح السبورة البيضاء: $openMs ms من الضغط حتى صفحة جاهزة للكتابة")
+        assertTrue(ready); assertTrue("whiteboard within 2 s", openMs < 2000)
+        T.waitRes("board_bar")
+        stroke(board, 0.2f, 0.4f, 0.7f); stroke(board, 0.2f, 0.6f, 0.7f)
+        T.click("add_board_page"); stroke(board, 0.3f, 0.5f, 0.6f)
+        T.shot("t15-whiteboard")
+        T.click("board_temp"); stroke(board, 0.3f, 0.5f, 0.6f)
+        SystemClock.sleep(900)
+        assertEquals(1, T.bg { T.app.inkStore.load(l.id, com.alborai.classroom.ui.present.TEMP_BOARD_OFFSET) }.size)
+        T.click("board_back")
+        assertNotNull("back on slide 4", T.device.wait(androidx.test.uiautomator.Until.findObject(By.text("4 من 7")), 5000))
+        var back = 0; T.inst.runOnMainSync { back = board.ink.items.size }
+        val s = T.bg { T.app.db.session().getSync() }!!
+        assertEquals(1, back); assertEquals(3, s.page)
+        val b0 = T.bg { T.app.inkStore.load(l.id, com.alborai.classroom.ui.present.ATTACHED_BOARD_OFFSET) }.size
+        val b1 = T.bg { T.app.inkStore.load(l.id, com.alborai.classroom.ui.present.ATTACHED_BOARD_OFFSET + 1) }.size
+        T.log("- t15 بعد العودة: الشريحة 4 بكتابتها (1 خط)؛ السبورة محفوظة: صفحة 1 = $b0 خط، صفحة 2 = $b1 خط؛ الصفحة المؤقتة محفوظة أثناء الدرس")
+        assertEquals(2, b0); assertEquals(1, b1)
+        T.click("close"); SystemClock.sleep(1200)
+        val temp = T.bg { T.app.inkStore.load(l.id, com.alborai.classroom.ui.present.TEMP_BOARD_OFFSET) }.size
+        val kept = T.bg { T.app.inkStore.load(l.id, com.alborai.classroom.ui.present.ATTACHED_BOARD_OFFSET) }.size
+        T.log("- t15 بعد إغلاق الدرس: الصفحة المؤقتة = $temp خط (تُحذف)، سبورة الدرس = $kept خط (تبقى)")
+        assertEquals(0, temp); assertEquals(2, kept)
+    }
+
+    @Test fun t16_whiteboardExportToPdf() {
+        val l = T.importFixture("lesson.pptx")
+        val off = com.alborai.classroom.ui.present.ATTACHED_BOARD_OFFSET
+        T.app.inkStore.schedule(l.id, off, listOf(InkItem(InkIds.next(), InkKind.PEN, Color.BLUE, 6f, floatArrayOf(100f, 100f, 500f, 300f, 800f, 120f))))
+        T.app.inkStore.schedule(l.id, off + 1, listOf(InkItem(InkIds.next(), InkKind.PEN, Color.RED, 6f, floatArrayOf(100f, 400f, 900f, 400f))))
+        T.app.inkStore.flush()
+        val src = com.alborai.classroom.doc.BoardPageSource(2, com.alborai.classroom.doc.BoardBackground.WHITE)
+        val out = File(T.app.cacheDir, "board-export.pdf")
+        Exporter.exportAnnotated(src, l.id, T.app.inkStore, out, off)
+        ParcelFileDescriptor.open(out, ParcelFileDescriptor.MODE_READ_ONLY).use { PdfRenderer(it).use { r ->
+            assertEquals(2, r.pageCount)
+            for (i in 0 until 2) r.openPage(i).use { pg ->
+                val b = Bitmap.createBitmap(960, 540, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+                pg.render(b, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                val px = IntArray(960 * 540); b.getPixels(px, 0, 960, 0, 0, 960, 540)
+                val inked = px.count { Color.red(it) < 200 || Color.green(it) < 200 || Color.blue(it) < 200 }
+                T.log("- t16 تصدير السبورة PDF: صفحة ${i + 1} بها $inked بكسل حبر")
+                assertTrue(inked > 300)
+            }
+        } }
+    }
+
+    @Test fun t17_penModesOnTheDeviceAndFrontLayerHandOff() {
+        val l = kotlinx.coroutines.runBlocking { T.app.library.createBoard("سبورة القلم", "white", null) }
+        T.launch(l.id)
+        val board = T.waitBoardReady()
+        T.click("tool_pen")
+        var front = false; T.inst.runOnMainSync { front = board.frontInk != null }
+        T.log("- t17 طبقة الرسم منخفض التأخير متاحة على هذا الجهاز: ${if (front) "نعم" else "لا"} (Android ${android.os.Build.VERSION.RELEASE})")
+        val modes = com.alborai.classroom.ui.board.BoardView.InkPath.entries.filter { it != com.alborai.classroom.ui.board.BoardView.InkPath.FRONT || front }
+        for (m in modes) {
+            T.inst.runOnMainSync { board.inkPath = m; board.metrics.reset() }
+            repeat(4) { k -> stroke(board, 0.1f, 0.2f + 0.15f * k, 0.9f, n = 120) }
+            SystemClock.sleep(400)
+            val s = board.metrics.snapshot()
+            T.log("- t17 ${com.alborai.classroom.ui.selftest.PenReport.modeName(m)} (محاكي): " + com.alborai.classroom.ui.selftest.PenReport.lines(s, m).joinToString(" · "))
+            T.inst.runOnMainSync { board.clearPage() }
+        }
+        if (front) {
+            // The live stroke must be visible while the pen is down (front layer) and stay visible after
+            // pen-up (BoardView) — the hand-off must not make it blink away.
+            T.inst.runOnMainSync { board.inkPath = com.alborai.classroom.ui.board.BoardView.InkPath.FRONT; board.penColor = Color.rgb(200, 0, 0); board.penWidth = 8f }
+            val loc = IntArray(2); T.inst.runOnMainSync { board.getLocationOnScreen(loc) }
+            val down = stroke(board, 0.2f, 0.5f, 0.8f, n = 80, up = false)
+            SystemClock.sleep(250)
+            fun redPixels(): Int {
+                val f = File(T.app.cacheDir, "shot.png"); T.device.takeScreenshot(f, 1f, 100)
+                val b = android.graphics.BitmapFactory.decodeFile(f.absolutePath)
+                val y = loc[1] + (board.height * 0.5f).toInt()
+                var n = 0
+                for (yy in (y - 30)..(y + 60) step 3) for (xx in (loc[0] + board.width / 5)..(loc[0] + board.width * 4 / 5) step 3) {
+                    if (xx in 0 until b.width && yy in 0 until b.height) { val c = b.getPixel(xx, yy); if (Color.red(c) > 150 && Color.green(c) < 90 && Color.blue(c) < 90) n++ }
+                }
+                return n
+            }
+            val during = redPixels()
+            T.shot("t17-front-during")
+            val e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, loc[0] + board.width * 0.8f, loc[1] + board.height * 0.5f, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
+            T.inst.uiAutomation.injectInputEvent(e, true)
+            SystemClock.sleep(400)
+            val after = redPixels()
+            T.shot("t17-front-after")
+            T.log("- t17 الرسم منخفض التأخير على الشاشة الفعلية: بكسلات الحبر أثناء الكتابة = $during، بعد رفع القلم = $after")
+            assertTrue("live stroke visible while writing", during > 50)
+            assertTrue("stroke still visible after pen-up", after > 50)
+        }
+        T.click("close")
     }
 
     @Suppress("unused") private val keep = Bitmap.Config.ARGB_8888 to Canvas()

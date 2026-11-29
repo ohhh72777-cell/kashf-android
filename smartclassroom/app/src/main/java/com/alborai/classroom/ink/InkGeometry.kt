@@ -175,6 +175,8 @@ class FloatArrayBuilder(cap: Int = 64) {
     }
     fun lastX() = a[size - 2]
     fun lastY() = a[size - 1]
+    /** Direct read, no copy (the pen path reads the last few points on every sample). */
+    operator fun get(i: Int): Float = a[i]
     fun toArray(): FloatArray = a.copyOf(size)
     fun clear() { size = 0 }
 }

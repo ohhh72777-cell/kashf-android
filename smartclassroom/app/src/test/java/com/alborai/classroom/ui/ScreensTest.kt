@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertTextContains
 import androidx.test.core.app.ApplicationProvider
 import com.alborai.classroom.App
 import com.alborai.classroom.ui.home.HomeScreen
@@ -85,5 +86,53 @@ class ScreensTest {
         rule.onNodeWithTag("tool_pen").performClick()
         repeat(5) { rule.waitForIdle(); Thread.sleep(100) }
         save("screen-presenter")
+    }
+
+    private fun settle(n: Int = 10) = repeat(n) { rule.waitForIdle(); Thread.sleep(120) }
+
+    @Test fun floatingToolbarCompactExpandHideAndRemember() {
+        val id = importLesson()
+        app.settings.toolbarExpanded = false; app.settings.toolbarHidden = false; app.settings.toolbarSize = 1
+        var exited = false
+        rule.setContent { AlBoraiTheme { PresenterScreen(app, id, 1, 0, false, onClose = {}, onExit = { exited = true }) } }
+        settle(20)
+        // Compact: the tools a teacher needs every minute.
+        for (t in listOf("tool_view", "tool_pen", "pen_color", "tool_eraser", "undo", "redo", "whiteboard", "fb_prev", "fb_counter", "fb_next", "exit")) rule.onNodeWithTag(t).assertExists()
+        rule.onNodeWithTag("tool_ruler").assertDoesNotExist()
+        save("screen-presenter-compact")
+        rule.onNodeWithTag("tb_expand").performClick(); settle()
+        rule.onNodeWithTag("tool_ruler").assertExists(); rule.onNodeWithTag("tool_curtain").assertExists()
+        org.junit.Assert.assertTrue(app.settings.toolbarExpanded)
+        save("screen-presenter-expanded")
+        rule.onNodeWithTag("tb_size").performClick(); settle()
+        org.junit.Assert.assertEquals(2, app.settings.toolbarSize)
+        rule.onNodeWithTag("tb_hide").performClick(); settle()
+        rule.onNodeWithTag("tool_pen").assertDoesNotExist(); rule.onNodeWithTag("tb_show").assertExists()
+        org.junit.Assert.assertTrue(app.settings.toolbarHidden)
+        save("screen-presenter-hidden")
+        rule.onNodeWithTag("tb_show").performClick(); settle()
+        rule.onNodeWithTag("tool_pen").assertExists()
+        org.junit.Assert.assertFalse(app.settings.toolbarHidden)
+        rule.onNodeWithTag("exit").performClick(); settle(3)
+        org.junit.Assert.assertTrue("exit button calls the exit path", exited)
+        app.settings.toolbarSize = 1; app.settings.toolbarExpanded = false
+    }
+
+    @Test fun whiteboardOpensAndReturnsToTheSlide() {
+        val id = importLesson()
+        rule.setContent { AlBoraiTheme { PresenterScreen(app, id, 2, 0, false, onClose = {}) } }
+        settle(20)
+        rule.onNodeWithTag("fb_counter").assertTextContains("3 من", substring = true)
+        rule.onNodeWithTag("whiteboard").performClick(); settle()
+        rule.onNodeWithTag("board_bar").assertExists()
+        rule.onNodeWithTag("fb_counter").assertTextContains("1 من 1", substring = true)
+        save("screen-whiteboard")
+        rule.onNodeWithTag("add_board_page").performClick(); settle()
+        rule.onNodeWithTag("fb_counter").assertTextContains("2 من 2", substring = true)
+        rule.onNodeWithTag("board_temp").performClick(); settle()
+        rule.onNodeWithTag("fb_counter").assertTextContains("1 من 1", substring = true)
+        rule.onNodeWithTag("board_back").performClick(); settle()
+        rule.onNodeWithTag("board_bar").assertDoesNotExist()
+        rule.onNodeWithTag("fb_counter").assertTextContains("3 من", substring = true)
     }
 }

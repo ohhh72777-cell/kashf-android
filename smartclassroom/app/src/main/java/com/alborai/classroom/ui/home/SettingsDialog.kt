@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 import com.alborai.classroom.ui.theme.AB
 
 @Composable
-fun SettingsDialog(app: com.alborai.classroom.App, onDismiss: () -> Unit, onUiScale: (Float) -> Unit, onSelfTest: () -> Unit) {
+fun SettingsDialog(app: com.alborai.classroom.App, onDismiss: () -> Unit, onUiScale: (Float) -> Unit, onSelfTest: () -> Unit, onPenTest: () -> Unit = {}) {
     val s = app.settings
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -74,16 +74,22 @@ fun SettingsDialog(app: com.alborai.classroom.App, onDismiss: () -> Unit, onUiSc
             Column(Modifier.width(640.dp).semantics { testTagsAsResourceId = true }.verticalScroll(rememberScrollState())) {
                 Section("فحص الجهاز")
                 Text("يقيس سرعة العرض والحفظ واللمس على هذه السبورة ويكتب تقريرًا يمكن إرساله.", color = AB.Muted, style = MaterialTheme.typography.bodySmall)
-                androidx.compose.material3.OutlinedButton(onClick = onSelfTest, modifier = Modifier.padding(vertical = 6.dp).testTag("open_selftest")) { Text("تشغيل فحص الجهاز") }
+                Row {
+                    androidx.compose.material3.OutlinedButton(onClick = onSelfTest, modifier = Modifier.padding(vertical = 6.dp).testTag("open_selftest")) { Text("تشغيل فحص الجهاز") }
+                    Spacer(Modifier.width(10.dp))
+                    androidx.compose.material3.OutlinedButton(onClick = onPenTest, modifier = Modifier.padding(vertical = 6.dp).testTag("open_pentest")) { Text("قياس سرعة القلم") }
+                }
                 Section("الكتابة")
-                Item("توقّع حركة القلم", "يقلل التأخير الظاهري عند الكتابة السريعة", s.motionPrediction) { toggle { s.motionPrediction = it } }
+                Item("الرسم منخفض التأخير", if (android.os.Build.VERSION.SDK_INT >= 29) "يظهر الحبر تحت القلم مباشرة دون انتظار إطار الشاشة (Android 10+). أوقفه إن ظهر أي خلل في الرسم." else "غير متاح على إصدار Android هذا (يحتاج Android 10 أو أحدث)",
+                    s.lowLatencyInk) { toggle { s.lowLatencyInk = it } }
+                Item("توقّع حركة القلم", "يقلل التأخير الظاهري عند الكتابة السريعة (في الرسم العادي)", s.motionPrediction) { toggle { s.motionPrediction = it } }
                 Item("الأشكال الذكية افتراضيًا", "تحويل الدائرة والمثلث والخط المرسوم باليد إلى شكل منتظم", s.smartShapes) { toggle { s.smartShapes = it } }
                 Item("أكثر من شخص يكتب معًا", "كل إصبع يرسم خطًا مستقلًا (يُلغي التكبير بإصبعين أثناء الكتابة)", s.multiWriter) { toggle { s.multiWriter = it } }
                 Item("المسح براحة اليد", "لمسة عريضة تعمل كممحاة (حسب قدرة شاشة اللمس على قياس حجم اللمسة)", s.palmErase) { toggle { s.palmErase = it } }
                 Item("تأكيد قبل مسح الصفحة", "", s.confirmClear) { toggle { s.confirmClear = it } }
                 Section("العرض")
                 Item("تشغيل حركات الظهور بالنقر", "إظهار عناصر الشريحة بالترتيب المحدد في PowerPoint", s.showAnimations) { toggle { s.showAnimations = it } }
-                Item("شريط الأدوات على اليسار", "", s.toolbarOnLeft) { toggle { s.toolbarOnLeft = it } }
+                Item("شريط الأدوات على اليسار", "يمكن أيضًا سحب الشريط من مقبضه إلى أي مكان", s.toolbarOnLeft) { toggle { s.toolbarOnLeft = it; s.toolbarX = if (it) 0f else 1f; s.toolbarY = 0.5f } }
                 Item("استئناف الحصة تلقائيًا عند فتح التطبيق", "بعد انقطاع الكهرباء أو إعادة تشغيل السبورة", s.autoResume) { toggle { s.autoResume = it } }
                 Text("حجم الواجهة", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp))
                 Row(Modifier.padding(vertical = 6.dp)) {

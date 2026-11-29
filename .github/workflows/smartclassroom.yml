@@ -11,8 +11,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VERSION_CODE: "${{ github.run_number }}"
-  VERSION_NAME: "0.1.1-rc${{ github.run_number }}"
+  VERSION_NAME: "0.1.2-rc${{ github.run_number }}"
 
 defaults:
   run:
@@ -27,6 +26,9 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
+      # versionCode 1000+: always above every 0.1.0 / 0.1.1 build (CI run numbers and local builds),
+      # so 0.1.2 installs over whatever is on the board as an update.
+      - run: echo "VERSION_CODE=$((1000 + ${{ github.run_number }}))" >> "$GITHUB_ENV"
       - name: Unit + rendering tests (JVM / Robolectric)
         # Retry once: Maven Central sometimes rate-limits shared CI runners while downloading.
         run: ./gradlew --no-daemon :app:testDebugUnitTest || (sleep 30 && ./gradlew --no-daemon :app:testDebugUnitTest)
@@ -58,6 +60,7 @@ jobs:
               print(f"| {f.split('TEST-')[1][:-4].split('.')[-1]} | {n} | {x} |")
           print(f"| **المجموع** | **{T}** | **{F}** |")
           PY
+          echo; echo "### كلفة مسار القلم على JVM (0.1.1 مقابل 0.1.2، ميكروثانية)"; echo '```'; cat app/build/pen-benchmark.txt 2>/dev/null; echo '```'
       - uses: actions/upload-artifact@v4
         with:
           name: apk

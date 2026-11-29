@@ -33,8 +33,15 @@ import java.io.File
 import kotlin.math.max
 import kotlin.math.min
 
-/** Page index offset for the "math board" pages attached to a lesson (kept apart from slide ink). */
+/** Page index offset for the whiteboard pages attached to a lesson (kept apart from slide ink). */
 const val ATTACHED_BOARD_OFFSET = 100_000
+/** Page index offset of the temporary whiteboard: saved while the lesson is open (power cut
+ *  safety), deleted when the lesson is closed. Never part of the lesson or its export. */
+const val TEMP_BOARD_OFFSET = 200_000
+private const val BOARD_RANGE = 99_999
+
+/** The two whiteboards a lesson can open over its slides. */
+enum class BoardKind(val offset: Int) { LESSON(ATTACHED_BOARD_OFFSET), TEMP(TEMP_BOARD_OFFSET) }
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PresenterController(private val app: App, val lessonId: Long, private val scope: CoroutineScope) {
@@ -52,8 +59,12 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
     var issues by mutableStateOf<List<CompatIssue>>(emptyList()); private set
     var approximate by mutableStateOf(false); private set
     var boardMode by mutableStateOf(false); private set
+    var boardKind by mutableStateOf(BoardKind.LESSON); private set
     var boardPage by mutableIntStateOf(0); private set
     var boardPages by mutableIntStateOf(1); private set
+    /** Time from the whiteboard button to the white page on screen (ms). */
+    var lastBoardOpenMs by mutableStateOf(0L); private set
+    private var boardOpenT0 = 0L
     var canUndo by mutableStateOf(false); private set
     var canRedo by mutableStateOf(false); private set
     var lastRenderMs by mutableStateOf(0L); private set
@@ -63,7 +74,9 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
     var storageWarning by mutableStateOf<String?>(null)
 
     private var source: PageSource? = null
-    private val attachedBoard = BoardPageSource(1, BoardBackground.GRID)
+    private val boards = BoardKind.entries.associateWith { BoardPageSource(1, BoardBackground.of(app.settings.sideBoardBackground)) }
+    private val boardPos = IntArray(BoardKind.entries.size)
+    private val boardCount = IntArray(BoardKind.entries.size) { 1 }
     var view: BoardView? = null
     private val inkPages = HashMap<Int, InkPage>()
     private val cache = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 5).toInt()) {
@@ -89,9 +102,12 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
         app.inkStore.onRecovered = { storageWarning = null }
     }
 
-    private val activeSource get() = if (boardMode) attachedBoard else source
+    private val activeSource get() = if (boardMode) boards.getValue(boardKind) else source
     private val activeIndex get() = if (boardMode) boardPage else page
-    val inkKey get() = if (boardMode) ATTACHED_BOARD_OFFSET + boardPage else page
+    val inkKey get() = if (boardMode) boardKind.offset + boardPage else page
+    /** The page source being shown (slides, or the open whiteboard) and its ink page offset. */
+    val shownSource: PageSource? get() = activeSource
+    val shownInkOffset get() = if (boardMode) boardKind.offset else 0
 
     fun open(startPage: Int? = null, startStep: Int = 0) = scope.launch(safe) {
         loading = true
@@ -116,10 +132,14 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
         withContext(io) {
             app.db.lessons().touch(l.id)
             if (l.pageCount != src.pageCount) app.db.lessons().setPageCount(l.id, src.pageCount)
-            val maxBoard = app.db.ink().pagesWithInk(l.id).filter { it >= ATTACHED_BOARD_OFFSET }.maxOrNull()
-            boardPages = max(1, (maxBoard?.minus(ATTACHED_BOARD_OFFSET) ?: 0) + 1)
+            val withInk = app.db.ink().pagesWithInk(l.id)
+            for (k in BoardKind.entries) {
+                val last = withInk.filter { it in k.offset..k.offset + BOARD_RANGE }.maxOrNull()
+                boardCount[k.ordinal] = max(1, (last?.minus(k.offset) ?: 0) + 1)
+                boards.getValue(k).pages = boardCount[k.ordinal]
+            }
+            boardPages = boardCount[boardKind.ordinal]
         }
-        attachedBoard.pages = boardPages
         lastOpenMs = (System.nanoTime() - t0) / 1_000_000
         loading = false
         val p = (startPage ?: l.lastPage).coerceIn(0, max(0, pageCount - 1))
@@ -150,12 +170,16 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
      * so the class goes on and the teacher can still write on it. Out of memory: drop the cache
      * and retry once at half resolution.
      */
-    internal suspend fun bitmapFor(src: PageSource, i: Int, s: Int, w: Int): Bitmap {
+    internal suspend fun bitmapFor(src: PageSource, i: Int, s: Int, w: Int, background: Boolean = false): Bitmap {
         val st = effectiveStep(src, i, s)
         val key = "${System.identityHashCode(src)}:$i:$st:$w"
         cache.get(key)?.let { return it }
         return withContext(render) {
-            cache.get(key) ?: run {
+            // Prefetching runs at low priority so it never competes with the pen for the CPU.
+            val tid = android.os.Process.myTid()
+            val prio = if (background) runCatching { android.os.Process.getThreadPriority(tid) }.getOrNull() else null
+            if (prio != null) runCatching { android.os.Process.setThreadPriority(tid, android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+            try { cache.get(key) ?: run {
                 val t0 = System.nanoTime()
                 val b = try {
                     src.render(i, w, st)
@@ -171,7 +195,7 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
                 }
                 lastRenderMs = (System.nanoTime() - t0) / 1_000_000
                 cache.put(key, b); b
-            }
+            } } finally { if (prio != null) runCatching { android.os.Process.setThreadPriority(tid, prio) } }
         }
     }
 
@@ -224,6 +248,7 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
             val bmp = bitmapFor(src, i, s, renderWidth())
             val ink = inkFor(inkKey)
             view?.setPage(bmp, src.aspect(i), ink, animate)
+            if (boardOpenT0 != 0L && boardMode) { lastBoardOpenMs = (System.nanoTime() - boardOpenT0) / 1_000_000; boardOpenT0 = 0L }
             refreshUndo()
             saveSession()
             if (!boardMode) withContext(io) { app.db.lessons().setLastPage(lessonId, i) }
@@ -233,11 +258,13 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
 
     private fun prefetch(src: PageSource, i: Int) = scope.launch(safe) {
         val w = renderWidth()
+        // The next click step of this slide first, so the reveal is instant.
+        if (!boardMode && step < steps) runCatching { bitmapFor(src, i, step + 1, w, background = true) }
         for (j in listOf(i + 1, i - 1, i + 2)) if (j in 0 until src.pageCount) {
-            runCatching { bitmapFor(src, j, 0, w) }
+            runCatching { bitmapFor(src, j, 0, w, background = true) }
         }
-        // The next click step of this slide, so the reveal is instant.
-        if (!boardMode && step < steps) runCatching { bitmapFor(src, i, step + 1, w) }
+        // The whiteboard's current page, so the whiteboard button shows it at once.
+        if (!boardMode) runCatching { bitmapFor(boards.getValue(BoardKind.LESSON), boardPos[BoardKind.LESSON.ordinal], 0, w, background = true) }
     }
 
     fun next() {
@@ -267,19 +294,40 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
 
     fun goTo(i: Int) = show(i.coerceIn(0, max(0, (activeSource?.pageCount ?: 1) - 1)), 0, animate = false)
 
-    // ------------------------------------------------------------------ math board
+    // ------------------------------------------------------------------ whiteboard over the lesson
 
-    fun toggleBoard() {
+    /** Whiteboard button: opens the lesson's whiteboard, or returns to the slide (same place). */
+    fun toggleBoard() { if (boardMode) closeBoard() else openBoard(BoardKind.LESSON) }
+
+    /** Opens [kind] on its last page. The slide, its click step and its ink stay as they are. */
+    fun openBoard(kind: BoardKind) {
+        if (boardMode && kind == boardKind) return
         persistInk()
-        boardMode = !boardMode
+        if (boardMode) boardPos[boardKind.ordinal] = boardPage
+        boardOpenT0 = System.nanoTime()
+        boardKind = kind
+        boardPage = boardPos[kind.ordinal].coerceIn(0, boardCount[kind.ordinal] - 1)
+        boardPages = boardCount[kind.ordinal]
+        boardMode = true
         view?.resetZoom()
-        show(if (boardMode) boardPage else page, if (boardMode) 0 else step, animate = false)
+        show(boardPage, 0, animate = false)
+    }
+
+    /** Back to the lesson at the same slide and click step. */
+    fun closeBoard() {
+        if (!boardMode) return
+        persistInk()
+        boardPos[boardKind.ordinal] = boardPage
+        boardMode = false
+        view?.resetZoom()
+        show(page, step, animate = false)
     }
 
     fun addBoardPage() {
         if (!boardMode) return
-        boardPages += 1; attachedBoard.pages = boardPages
-        show(boardPages - 1, 0, animate = false)
+        val k = boardKind.ordinal
+        boardCount[k] += 1; boards.getValue(boardKind).pages = boardCount[k]; boardPages = boardCount[k]
+        show(boardCount[k] - 1, 0, animate = false)
     }
 
     /** Standalone whiteboard lessons can grow too. */
@@ -294,6 +342,14 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
     }
 
     fun setBoardBackground(bg: BoardBackground) = scope.launch(safe) {
+        if (boardMode) {
+            // The whiteboards over a lesson share one background (a teacher preference).
+            app.settings.sideBoardBackground = bg.code
+            boards.values.forEach { it.background = bg }
+            cache.evictAll()
+            show(boardPage, 0, animate = false)
+            return@launch
+        }
         val l = lesson ?: return@launch
         val src = source as? BoardPageSource ?: return@launch
         src.background = bg
@@ -327,7 +383,8 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
     }
 
     private fun saveSession() {
-        val row = SessionRow(lessonId = lessonId, page = page, step = step, active = true, boardMode = boardMode)
+        // A power cut on the temporary whiteboard resumes on the slide (its page is still saved).
+        val row = SessionRow(lessonId = lessonId, page = page, step = step, active = true, boardMode = boardMode && boardKind == BoardKind.LESSON)
         app.serial.execute { runCatching { app.db.session().put(row) } }
     }
 
@@ -386,10 +443,17 @@ class PresenterController(private val app: App, val lessonId: Long, private val 
 
     val source0: PageSource? get() = source
 
+    private var closed = false
+
+    /** Saves everything and ends the class session. Safe to call more than once. */
     fun close() {
+        if (closed) return
+        closed = true
         app.inkStore.onError = null; app.inkStore.onRecovered = null
         persistInk()
         app.inkStore.flush()
+        // The temporary whiteboard is not kept after the lesson is closed.
+        app.inkStore.deletePages(lessonId, TEMP_BOARD_OFFSET, TEMP_BOARD_OFFSET + BOARD_RANGE)
         app.serial.execute { runCatching { app.db.session().end() } }
         source?.close(); source = null
         cache.evictAll(); thumbs.evictAll()

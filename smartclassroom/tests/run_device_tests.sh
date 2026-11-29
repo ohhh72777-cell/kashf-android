@@ -32,14 +32,29 @@ adb shell settings put secure immersive_mode_confirmations confirmed
 
 run "$PKG.DeviceE2ETest" "DeviceE2ETest (فتح، كتابة، حفظ، PDF، ملفات غير متوافقة، تصدير، 4K، كتابة سريعة، تكبير، سبورة)"
 
-# Kill test: the instrumentation ends (process killed) + explicit force-stop, then verify.
-run "$PKG.KillRecoveryTest#phaseA_drawAndLeave" "إغلاق قسري — المرحلة أ"
-adb shell am force-stop $PKG; sleep 2
+# Phase A writes, waits for the autosave, writes a marker and then HOLDS the lesson open. The app
+# is killed while the lesson is still on screen (as in a power cut): nothing gets to close it.
+killA() { # $1 = force-stop | reboot, $2 = label
+  adb shell run-as $PKG rm -f files/kill-test.txt >/dev/null 2>&1
+  echo "### $2" >> "$LOG"
+  adb shell am instrument -w -e class "$PKG.KillRecoveryTest#phaseA_drawAndLeave" -e holdOpen true "$RUNNER" >> "$LOG" 2>&1 &
+  local ip=$!
+  for _ in $(seq 1 120); do adb shell run-as $PKG cat files/kill-test.txt 2>/dev/null | grep -q , && break; sleep 1; done
+  sleep 1
+  local m; m=$(adb shell run-as $PKG cat files/kill-test.txt 2>/dev/null | tr -d '\r')
+  if [ "$1" = reboot ]; then adb reboot; else adb shell am force-stop $PKG; fi
+  wait $ip 2>/dev/null
+  if echo "$m" | grep -q ,; then echo "PASS: $2 (killed with the lesson open; marker $m)" | tee -a "$OUT/summary.txt"; else echo "FAIL: $2" | tee -a "$OUT/summary.txt"; FAILS=$((FAILS+1)); fi
+}
+
+# Kill test: force-stop with the lesson open, then verify.
+killA force-stop "إغلاق قسري — المرحلة أ"
+sleep 2
 run "$PKG.KillRecoveryTest#phaseB_verifyRestored" "إغلاق قسري — المرحلة ب"
 
 # Reboot test (closest thing to a power cut on an emulator).
-run "$PKG.KillRecoveryTest#phaseA_drawAndLeave" "إعادة تشغيل الجهاز — المرحلة أ"
-adb reboot; wait_boot
+killA reboot "إعادة تشغيل الجهاز — المرحلة أ"
+wait_boot
 adb shell wm size 3840x2160; adb shell wm density 320
 run "$PKG.KillRecoveryTest#phaseB_verifyRestored" "إعادة تشغيل الجهاز — المرحلة ب"
 

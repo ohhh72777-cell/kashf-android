@@ -67,4 +67,16 @@ class Settings(context: Context) {
     var confirmClear: Boolean get() = p.getBoolean("confirmClear", true); set(v) { p.edit().putBoolean("confirmClear", v).apply() }
     var autoResume: Boolean get() = p.getBoolean("autoResume", false); set(v) { p.edit().putBoolean("autoResume", v).apply() }
     var showAnimations: Boolean get() = p.getBoolean("builds", true); set(v) { p.edit().putBoolean("builds", v).apply() }
+    /** Front-buffer display of the live pen stroke (Android 10+). */
+    var lowLatencyInk: Boolean get() = p.getBoolean("lowLatencyInk", true); set(v) { p.edit().putBoolean("lowLatencyInk", v).apply() }
+    /** Background of the whiteboard pages attached to a lesson. */
+    var sideBoardBackground: String get() = p.getString("sideBoardBg", "white") ?: "white"; set(v) { p.edit().putString("sideBoardBg", v).apply() }
+
+    // Floating toolbar (kept across restarts). Position is a fraction of the free screen area.
+    var toolbarX: Float get() = p.getFloat("tbX", if (toolbarOnLeft) 0f else 1f); set(v) { p.edit().putFloat("tbX", v).apply() }
+    var toolbarY: Float get() = p.getFloat("tbY", 0.5f); set(v) { p.edit().putFloat("tbY", v).apply() }
+    /** 0 small, 1 medium, 2 large. */
+    var toolbarSize: Int get() = p.getInt("tbSize", 1); set(v) { p.edit().putInt("tbSize", v).apply() }
+    var toolbarExpanded: Boolean get() = p.getBoolean("tbExpanded", false); set(v) { p.edit().putBoolean("tbExpanded", v).apply() }
+    var toolbarHidden: Boolean get() = p.getBoolean("tbHidden", false); set(v) { p.edit().putBoolean("tbHidden", v).apply() }
 }

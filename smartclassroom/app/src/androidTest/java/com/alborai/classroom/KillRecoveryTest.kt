@@ -14,7 +14,7 @@ import java.io.File
 
 /**
  * Run as separate instrumentations with the app force-stopped (or the device rebooted) in between:
- *  phaseA_drawAndLeave -> am force-stop / adb reboot -> phaseB_verifyRestored
+ *  phaseA_drawAndLeave (holdOpen) -> am force-stop / adb reboot while the lesson is on screen -> phaseB_verifyRestored
  * Phase A never closes the presenter and never calls flush(): only the autosave protects the ink.
  */
 @RunWith(AndroidJUnit4::class)
@@ -34,8 +34,11 @@ class KillRecoveryTest {
         val n = T.bg { T.app.inkStore.load(l.id, 3) }.size
         marker.writeText("${l.id},$n")
         T.shot("kill-A-before")
-        T.log("- kill المرحلة أ: كتابة $n خط على الشريحة 4 ثم إيقاف التطبيق قسرًا دون إغلاقه")
+        T.log("- kill المرحلة أ: كتابة $n خط على الشريحة 4 ثم إيقاف التطبيق قسرًا والدرس مفتوح")
         assertTrue(n >= 2)
+        // Run from tests/run_device_tests.sh: keep the lesson open until the script kills the app,
+        // so the test runner cannot close the lesson normally first (that would end the session).
+        if (androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("holdOpen") == "true") SystemClock.sleep(120_000)
     }
 
     @Test fun phaseB_verifyRestored() {

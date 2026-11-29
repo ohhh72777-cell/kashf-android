@@ -19,7 +19,8 @@ import java.text.Normalizer
  * Ink is written as vector paths. The original file is not touched.
  */
 object Exporter {
-    fun exportAnnotated(source: PageSource, lessonId: Long, inkStore: InkStore, out: File, onProgress: (Int, Int) -> Unit = { _, _ -> }): File {
+    /** [inkOffset]: saved-page number of page 0 (0 for slides; the whiteboard's offset for its pages). */
+    fun exportAnnotated(source: PageSource, lessonId: Long, inkStore: InkStore, out: File, inkOffset: Int = 0, onProgress: (Int, Int) -> Unit = { _, _ -> }): File {
         val doc = PdfDocument()
         val renderer = InkRenderer()
         val bmpPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
@@ -33,7 +34,7 @@ object Exporter {
                 val bmp = source.render(i, 1920, Int.MAX_VALUE)
                 c.drawBitmap(bmp, null, RectF(0f, 0f, wPt.toFloat(), hPt.toFloat()), bmpPaint)
                 bmp.recycle()
-                val items = inkStore.load(lessonId, i)
+                val items = inkStore.load(lessonId, inkOffset + i)
                 if (items.isNotEmpty()) {
                     c.save(); val s = wPt / PAGE_UNITS; c.scale(s, s)
                     renderer.draw(c, items, emptySet(), showMasks = false)

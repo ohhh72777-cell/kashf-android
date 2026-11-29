@@ -109,6 +109,7 @@ interface InkDao {
     @Query("SELECT * FROM ink WHERE lessonId = :lesson AND page = :page") fun get(lesson: Long, page: Int): InkRow?
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun put(row: InkRow)
     @Query("DELETE FROM ink WHERE lessonId = :lesson") suspend fun deleteLesson(lesson: Long)
+    @Query("DELETE FROM ink WHERE lessonId = :lesson AND page BETWEEN :from AND :to") fun deleteRange(lesson: Long, from: Int, to: Int)
     @Query("SELECT page FROM ink WHERE lessonId = :lesson AND itemCount > 0") suspend fun pagesWithInk(lesson: Long): List<Int>
     @Query("SELECT * FROM ink WHERE lessonId = :lesson") suspend fun allFor(lesson: Long): List<InkRow>
 

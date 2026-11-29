@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Slideshow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -120,6 +121,7 @@ fun HomeScreen(
     onImportsConsumed: () -> Unit,
     onOpen: (lessonId: Long, page: Int?, step: Int, board: Boolean) -> Unit,
     onSettings: () -> Unit,
+    onExit: () -> Unit = {},
 ) {
     val lessons by app.library.lessons().collectAsState(initial = emptyList())
     val folders by app.library.folders().collectAsState(initial = emptyList())
@@ -194,6 +196,14 @@ fun HomeScreen(
                 Icon(Icons.Filled.Settings, null, tint = Color.White)
                 Spacer(Modifier.width(12.dp))
                 Text("الإعدادات", color = Color.White, style = MaterialTheme.typography.titleSmall)
+            }
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onExit() }.padding(14.dp).testTag("home_exit"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ExitToApp, null, tint = Color.White)
+                Spacer(Modifier.width(12.dp))
+                Text("خروج من التطبيق", color = Color.White, style = MaterialTheme.typography.titleSmall)
             }
         }
 

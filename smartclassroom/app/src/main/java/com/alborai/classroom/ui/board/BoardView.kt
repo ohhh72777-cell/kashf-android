@@ -41,8 +41,10 @@ import kotlin.math.sqrt
  * The page surface: page image + vector ink + teaching overlays, with low-latency input.
  *
  * Latency measures: unbuffered input dispatch for every drawing gesture, all historical
- * points consumed, committed ink cached in a GPU display list (RenderNode), only the stroke
- * being drawn is rebuilt per frame, and optional motion prediction for the stroke tip.
+ * points consumed, committed ink cached in a GPU display list (RenderNode), the live stroke is
+ * extended incrementally (constant work per point) and kept in short path pieces the GPU can
+ * cache, optional motion prediction, and (Android 10+) an optional front-buffer layer that shows
+ * the live pen stroke without waiting for the normal frame queue ([FrontInk]).
  */
 @SuppressLint("ViewConstructor")
 class BoardView(context: Context, mathTypeface: Typeface?) : View(context) {
@@ -56,6 +58,8 @@ class BoardView(context: Context, mathTypeface: Typeface?) : View(context) {
         fun onViewportChanged() {}
         fun onCompassStage(stage: Int) {}
         fun onTap() {}
+        /** A finger or pen touched the page (any tool): close floating option panels. */
+        fun onTouchDown() {}
     }
 
     var listener: Listener? = null
@@ -81,6 +85,15 @@ class BoardView(context: Context, mathTypeface: Typeface?) : View(context) {
     var maskColor = Color.rgb(144, 164, 174)
     var usePrediction = true
         set(v) { field = v; predictor = if (v) newPredictor() else null }
+
+    /** How the live stroke is shown. The recorded points are the same in every mode. */
+    enum class InkPath { COMPAT_011, OPTIMIZED, FRONT }
+    var inkPath = InkPath.OPTIMIZED
+        set(v) { cancelActive(); field = v }
+    /** Front-buffer layer (set by [BoardHost] when the device supports it). */
+    var frontInk: FrontInk? = null
+    /** Live pen measurements (always on; a few array writes per point). */
+    val metrics = PenMetrics()
 
     // ------------------------------------------------------------------ page + ink
     private var pageBmp: Bitmap? = null
@@ -124,9 +137,17 @@ class BoardView(context: Context, mathTypeface: Typeface?) : View(context) {
     private var mode = Mode.NONE
     private class Active(val id: Int, val kind: InkKind, val color: Int, val width: Float, val downTime: Long) {
         val pts = FloatArrayBuilder(256)
-        val path = Path()
+        var path = Path()
+        /** Finished pieces of the live path: unchanged, so the GPU keeps their rasterisation. */
+        val done = ArrayList<Path>()
+        var segs = 0
         var snapped = false // follows the ruler edge
+        /** Shown by the front-buffer layer instead of this view while drawing. */
+        var front = false
+        var frontBatch: Path? = null
+        var lastMidX = 0f; var lastMidY = 0f
     }
+    private val tmpPt = FloatArray(2)
     private val active = HashMap<Int, Active>()
     private var predictor: MotionEventPredictor? = newPredictor()
     /** Prediction is optional: if the platform cannot provide it, drawing works without it. */
@@ -262,6 +283,11 @@ class BoardView(context: Context, mathTypeface: Typeface?) : View(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { layoutPage(); updateMatrices() }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        display?.refreshRate?.takeIf { it > 1f }?.let { metrics.vsyncMs = 1000.0 / it }
+    }
+
     private fun layoutPage() {
         val w = width.toFloat(); val h = height.toFloat()
         if (w <= 0 || h <= 0) return
@@ -284,7 +310,10 @@ class BoardView(context: Context, mathTypeface: Typeface?) : View(context) {
     override fun onDraw(c: Canvas) {
         if (lastEventUptime != 0L) {
             val d = SystemClock.uptimeMillis() - lastEventUptime
-            if (d in 0..2000) { latencies[latN % latencies.size] = d; latN++ } // ignore clock-skewed samples
+            if (d in 0..2000) { // ignore clock-skewed samples
+                latencies[latN % latencies.size] = d; latN++
+                if (mode == Mode.DRAW && active.values.any { !it.front }) metrics.draw.add(d.toDouble())
+            }
             lastEventUptime = 0L
         }
         c.drawColor(Color.rgb(38, 42, 48))
@@ -359,23 +388,22 @@ class BoardView(context: Context, mathTypeface: Typeface?) : View(context) {
 
     private fun drawActive(c: Canvas) {
         for (a in active.values) {
+            if (a.front) continue // on the front-buffer layer
             strokePaint.color = a.color; strokePaint.strokeWidth = a.width
             strokePaint.strokeCap = if (a.kind == InkKind.HIGHLIGHTER) Paint.Cap.SQUARE else Paint.Cap.ROUND
             strokePaint.pathEffect = null
-            if (a.snapped && a.pts.size >= 4) {
-                val p = a.pts.toArray()
-                c.drawLine(p[0], p[1], p[p.size - 2], p[p.size - 1], strokePaint)
-                continue
-            }
+            if (inkPath == InkPath.COMPAT_011) { drawActive011(c, a); continue }
+            val q = a.pts; val n = q.size
+            if (a.snapped && n >= 4) { c.drawLine(q[0], q[1], q[n - 2], q[n - 1], strokePaint); continue }
+            for (piece in a.done) c.drawPath(piece, strokePaint)
             c.drawPath(a.path, strokePaint)
             // Tail: last smoothing midpoint -> last point (+ predicted tip).
-            if (a.pts.size >= 4) {
-                val p = a.pts.toArray(); val n = p.size
-                val mx = (p[n - 4] + p[n - 2]) / 2; val my = (p[n - 3] + p[n - 1]) / 2
-                c.drawLine(mx, my, p[n - 2], p[n - 1], strokePaint)
-                predicted?.let { pr -> if (active.size == 1) c.drawLine(p[n - 2], p[n - 1], pr[0], pr[1], strokePaint) }
-            } else if (a.pts.size == 2) {
-                fillPaint.color = a.color; val p = a.pts.toArray(); c.drawCircle(p[0], p[1], a.width / 2, fillPaint)
+            if (n >= 4) {
+                val mx = (q[n - 4] + q[n - 2]) / 2; val my = (q[n - 3] + q[n - 1]) / 2
+                c.drawLine(mx, my, q[n - 2], q[n - 1], strokePaint)
+                predicted?.let { pr -> if (active.size == 1) c.drawLine(q[n - 2], q[n - 1], pr[0], pr[1], strokePaint) }
+            } else if (n == 2) {
+                fillPaint.color = a.color; c.drawCircle(q[0], q[1], a.width / 2, fillPaint)
             }
         }
         // Shape / mask preview
@@ -390,6 +418,24 @@ class BoardView(context: Context, mathTypeface: Typeface?) : View(context) {
                 strokePaint.pathEffect = DashPathEffect(floatArrayOf(10 * unitsPerPx() * density, 6 * unitsPerPx() * density), 0f)
                 c.drawPath(p, strokePaint); strokePaint.pathEffect = null
             }
+        }
+    }
+
+    /** The 0.1.1 live-stroke drawing, unchanged (copies all points every frame). Comparison only. */
+    private fun drawActive011(c: Canvas, a: Active) {
+        if (a.snapped && a.pts.size >= 4) {
+            val p = a.pts.toArray()
+            c.drawLine(p[0], p[1], p[p.size - 2], p[p.size - 1], strokePaint)
+            return
+        }
+        c.drawPath(a.path, strokePaint)
+        if (a.pts.size >= 4) {
+            val p = a.pts.toArray(); val n = p.size
+            val mx = (p[n - 4] + p[n - 2]) / 2; val my = (p[n - 3] + p[n - 1]) / 2
+            c.drawLine(mx, my, p[n - 2], p[n - 1], strokePaint)
+            predicted?.let { pr -> if (active.size == 1) c.drawLine(p[n - 2], p[n - 1], pr[0], pr[1], strokePaint) }
+        } else if (a.pts.size == 2) {
+            fillPaint.color = a.color; val p = a.pts.toArray(); c.drawCircle(p[0], p[1], a.width / 2, fillPaint)
         }
     }
 
@@ -479,6 +525,7 @@ class BoardView(context: Context, mathTypeface: Typeface?) : View(context) {
             requestUnbufferedDispatch(ev) // deliver stylus/finger samples immediately, not per frame
         }
         if (mode == Mode.DRAW) predictor?.record(ev)
+        val handledAt = SystemClock.uptimeMillis()
         when (action) {
             MotionEvent.ACTION_DOWN -> onDown(ev)
             MotionEvent.ACTION_POINTER_DOWN -> onPointerDown(ev)
@@ -487,15 +534,21 @@ class BoardView(context: Context, mathTypeface: Typeface?) : View(context) {
             MotionEvent.ACTION_UP -> { onPointerUp(ev); finishGesture(ev) }
             MotionEvent.ACTION_CANCEL -> { cancelActive(); mode = Mode.NONE; invalidate() }
         }
+        if (mode == Mode.DRAW || action == MotionEvent.ACTION_UP && wasDrawing) metrics.delivery.add((handledAt - ev.eventTime).toDouble())
+        wasDrawing = mode == Mode.DRAW
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) metrics.framesWhileDrawing(false)
         lastEventUptime = ev.eventTime
         return true
     }
+
+    private var wasDrawing = false
 
     private fun onDown(ev: MotionEvent) {
         val x = ev.x; val y = ev.y
         downX = x; downY = y; downT = ev.eventTime
         val p = toPage(x, y)
         mode = Mode.NONE
+        listener?.onTouchDown()
         // Screen cover (black/white) captures taps only to remove it.
         if (screenCover != null) { mode = Mode.TAP; return }
         // Curtain handle works with any tool.
@@ -550,7 +603,7 @@ class BoardView(context: Context, mathTypeface: Typeface?) : View(context) {
                     startStroke(ev.getPointerId(idx), toPage(ev.getX(idx), ev.getY(idx)), ev.eventTime, false)
                 } else if (first != null && (ev.eventTime - first.downTime < 250 || first.pts.size < 12)) {
                     // A second finger right away means "zoom", not writing: drop the tiny stroke.
-                    active.clear(); startPinch(ev); mode = Mode.PINCH
+                    cancelActive(); startPinch(ev); mode = Mode.PINCH
                 }
             }
             Mode.SWIPE, Mode.TAP, Mode.NONE -> { startPinch(ev); mode = Mode.PINCH }
@@ -573,14 +626,22 @@ class BoardView(context: Context, mathTypeface: Typeface?) : View(context) {
             Mode.DRAW -> {
                 for (i in 0 until ev.pointerCount) {
                     val a = active[ev.getPointerId(i)] ?: continue
-                    for (h in 0 until ev.historySize) addPoint(a, ev.getHistoricalX(i, h), ev.getHistoricalY(i, h))
+                    val measured = i == 0
+                    for (h in 0 until ev.historySize) {
+                        if (measured) metrics.point(ev.getHistoricalEventTime(h))
+                        addPoint(a, ev.getHistoricalX(i, h), ev.getHistoricalY(i, h))
+                    }
+                    if (measured) metrics.point(ev.eventTime)
                     addPoint(a, ev.getX(i), ev.getY(i))
+                    a.frontBatch?.let { b -> a.frontBatch = null; frontInk?.draw(b, a.color, a.width * pxPerUnit(), ev.eventTime) }
                 }
                 predicted = null
-                if (active.size == 1) predictor?.predict()?.let { pe ->
-                    val p = toPage(pe.x, pe.y); predicted = p; pe.recycle()
+                if (active.values.any { !it.front }) {
+                    if (active.size == 1) predictor?.predict()?.let { pe ->
+                        val p = toPage(pe.x, pe.y); predicted = p; pe.recycle()
+                    }
+                    invalidate()
                 }
-                invalidate()
             }
             Mode.PINCH, Mode.RULER_ROTATE, Mode.PROT_ROTATE, Mode.SPOT_PINCH -> if (ev.pointerCount >= 2) {
                 val x0 = ev.getX(0); val y0 = ev.getY(0); val x1 = ev.getX(1); val y1 = ev.getY(1)
@@ -647,7 +708,12 @@ class BoardView(context: Context, mathTypeface: Typeface?) : View(context) {
 
     private fun onPointerUp(ev: MotionEvent) {
         val id = ev.getPointerId(ev.actionIndex)
-        if (mode == Mode.DRAW) active.remove(id)?.let { commitStroke(it) }
+        if (mode == Mode.DRAW) active.remove(id)?.let { a ->
+            commitStroke(a)
+            // Same frame: BoardView now draws the committed stroke and the front layer is hidden.
+            if (a.front) frontInk?.clear()
+            if (active.isEmpty()) metrics.strokeEnd()
+        }
         if (mode == Mode.PINCH && ev.actionMasked == MotionEvent.ACTION_POINTER_UP) { listener?.onViewportChanged() }
         if ((mode == Mode.PINCH || mode == Mode.RULER_ROTATE || mode == Mode.PROT_ROTATE || mode == Mode.SPOT_PINCH) && ev.actionMasked == MotionEvent.ACTION_POINTER_UP) {
             // Continue with the remaining finger without jumping.
@@ -725,11 +791,72 @@ class BoardView(context: Context, mathTypeface: Typeface?) : View(context) {
         val hl = tool == Tool.HIGHLIGHTER
         val a = Active(id, if (hl) InkKind.HIGHLIGHTER else InkKind.PEN, if (hl) highlighterColor else penColor, if (hl) highlighterWidth else penWidth, t)
         a.snapped = snapToRuler
+        // Front layer: opaque pen only (a translucent highlighter would look darker where the
+        // layer and the committed stroke overlap for one frame), one writer at a time.
+        a.front = inkPath == InkPath.FRONT && frontInk != null && !hl && !snapToRuler && active.isEmpty() && Color.alpha(a.color) == 255
         if (snapToRuler) { val q = ruler.project(p[0], p[1]); a.pts.add(q[0], q[1]) } else { a.pts.add(p[0], p[1]); a.path.moveTo(p[0], p[1]) }
         active[id] = a
+        if (active.size == 1) { metrics.strokeStart(t); metrics.framesWhileDrawing(true) }
+        if (a.front) {
+            // A dot at once where the pen touched.
+            tmpPt[0] = p[0]; tmpPt[1] = p[1]; pageToView.mapPoints(tmpPt)
+            val dot = Path().apply { moveTo(tmpPt[0], tmpPt[1]); lineTo(tmpPt[0] + 0.01f, tmpPt[1]) }
+            frontInk?.draw(dot, a.color, a.width * pxPerUnit(), t)
+        }
     }
 
+    /**
+     * Adds one touch point. Constant work per point: reads the last points in place (no copy of
+     * the stroke), no allocation, and the live path is split into pieces of [PIECE] curves so the
+     * GPU only re-rasterises the newest piece each frame. Same smoothing as before (quadratic
+     * curves through the midpoints), so the stroke looks the same.
+     */
     private fun addPoint(a: Active, vx: Float, vy: Float) {
+        if (inkPath == InkPath.COMPAT_011) { addPoint011(a, vx, vy); return }
+        val t = tmpPt; t[0] = vx; t[1] = vy; viewToPage.mapPoints(t)
+        val px = t[0]; val py = t[1]
+        val q = a.pts
+        if (a.snapped) {
+            val r = ruler.project(px, py)
+            if (q.size >= 4) { val x0 = q[0]; val y0 = q[1]; q.clear(); q.add(x0, y0) }
+            q.add(r[0], r[1]); return
+        }
+        if (hypot(px - q.lastX(), py - q.lastY()) < 0.35f) return // sub-pixel jitter
+        q.add(px, py)
+        val n = q.size
+        if (n < 6) return
+        val cx = q[n - 4]; val cy = q[n - 3]
+        val mx = (cx + q[n - 2]) / 2; val my = (cy + q[n - 1]) / 2
+        if (n == 6) {
+            val m0x = (q[0] + q[2]) / 2; val m0y = (q[1] + q[3]) / 2
+            a.path.lineTo(m0x, m0y)
+            if (a.front) frontSegment(a, q[0], q[1]).lineTo2(m0x, m0y)
+            a.lastMidX = m0x; a.lastMidY = m0y
+        }
+        a.path.quadTo(cx, cy, mx, my)
+        if (a.front) {
+            val b = frontSegment(a, a.lastMidX, a.lastMidY)
+            t[0] = cx; t[1] = cy; pageToView.mapPoints(t); val vcx = t[0]; val vcy = t[1]
+            t[0] = mx; t[1] = my; pageToView.mapPoints(t)
+            b.quadTo(vcx, vcy, t[0], t[1])
+        }
+        a.lastMidX = mx; a.lastMidY = my
+        if (++a.segs >= PIECE && a.kind == InkKind.PEN) {
+            // Round caps make the joint invisible (pen only: a translucent highlighter would show it).
+            a.done += a.path; a.path = Path().apply { moveTo(mx, my) }; a.segs = 0
+        }
+    }
+
+    /** The front-layer path for this MotionEvent, started at page point (x, y). */
+    private fun frontSegment(a: Active, x: Float, y: Float): Path {
+        a.frontBatch?.let { return it }
+        val t = tmpPt; t[0] = x; t[1] = y; pageToView.mapPoints(t)
+        return Path().apply { moveTo(t[0], t[1]) }.also { a.frontBatch = it }
+    }
+    private fun Path.lineTo2(x: Float, y: Float) { val t = tmpPt; t[0] = x; t[1] = y; pageToView.mapPoints(t); lineTo(t[0], t[1]) }
+
+    /** The 0.1.1 point handling, unchanged (copies the whole stroke on every point). Comparison only. */
+    private fun addPoint011(a: Active, vx: Float, vy: Float) {
         val p = toPage(vx, vy)
         if (a.snapped) {
             val q = ruler.project(p[0], p[1])
@@ -767,7 +894,11 @@ class BoardView(context: Context, mathTypeface: Typeface?) : View(context) {
         changed()
     }
 
-    private fun cancelActive() { active.clear(); shapeStart = null; shapeEnd = null; lasso = null; predicted = null }
+    private fun cancelActive() {
+        if (active.values.any { it.front }) frontInk?.clear()
+        if (active.isNotEmpty()) { metrics.strokeEnd(); metrics.framesWhileDrawing(false) }
+        active.clear(); shapeStart = null; shapeEnd = null; lasso = null; predicted = null
+    }
 
     private fun buildShape(s: FloatArray, e: FloatArray): InkItem? {
         val l = min(s[0], e[0]); val r = max(s[0], e[0]); val t = min(s[1], e[1]); val b = max(s[1], e[1])
@@ -853,6 +984,8 @@ class BoardView(context: Context, mathTypeface: Typeface?) : View(context) {
     }
 
     private fun changed() { inkNodeVersion = -1; invalidate(); listener?.onInkChanged() }
+
+    private companion object { const val PIECE = 32 }
 
     // ================================================================== overlays
 
