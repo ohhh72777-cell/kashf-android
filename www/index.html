@@ -1188,17 +1188,18 @@ function uniqueMonthName(n){const names=finMonths().map(m=>m.n);if(names.indexOf
 async function addMonth(name,extra){
   const id="m"+rid(7);await setFin("mo",id,Object.assign({n:uniqueMonthName(name),o:Date.now(),x:0},extra||{}));S.fin.filter="all";S.fin.mid=id;syncWanted();
 }
-/* 4-digit payment code, never used by another payment on any page */
-async function newCode(){
-  await finLoaded();const used=new Set();
-  finMonths().forEach(m=>{const e=(view("fp-"+m.id)||{}).e||{};Object.keys(e).forEach(s=>{const p=payOf(m.id,s);if(p&&p.c)used.add(p.c)})});
-  const len=used.size>4000?6:4,lo=Math.pow(10,len-1),span=9*lo;let c;
-  do{c=String(lo+crypto.getRandomValues(new Uint32Array(1))[0]%span)}while(used.has(c));
-  return c;
+/* 2-digit payment code: no two students of the same group share one on the same page
+   (it is always checked on a page, next to the student's name). 3 digits only if a group ever runs out. */
+async function newCode(mid,sid){
+  await finLoaded();const used=new Set(),gid=(student(sid)||{}).g,e=(view("fp-"+mid)||{}).e||{};
+  Object.keys(e).forEach(x=>{const p=payOf(mid,x);if(p&&p.c&&(student(x)||{}).g===gid)used.add(p.c)});
+  const free=[];for(let n=10;n<100;n++)if(!used.has(String(n)))free.push(n);
+  if(!free.length)for(let n=100;n<1000;n++)if(!used.has(String(n)))free.push(n);
+  return String(free[crypto.getRandomValues(new Uint32Array(1))[0]%free.length]);
 }
 /* the record of a payment of a total of `a`: keeps the code of an earlier part payment, and lists each part with its time */
-async function payRec(a,old){
-  const t=Date.now(),r={a:a,p:1,d:todayStr(),t:t,c:old&&old.c||await newCode()};
+async function payRec(a,old,mid,sid){
+  const t=Date.now(),r={a:a,p:1,d:todayStr(),t:t,c:old&&old.c||await newCode(mid,sid)};
   if(old&&a>(old.a||0))r.l=(old.l||[{a:old.a||0,t:old.t||0,d:old.d||""}]).concat([{a:a-(old.a||0),t:t,d:r.d}]);
   return r;
 }
@@ -1214,18 +1215,18 @@ async function tapPay(mid,sid){
   if(payOf(mid,sid)){openReceipt(mid,sid);return}
   if(S.fin.mode==="amt"){payAmount(mid,sid);return}
   S.paying=true;
-  try{await savePay(mid,sid,await payRec(pageFee(pg,s),null),null)}finally{S.paying=false}
+  try{await savePay(mid,sid,await payRec(pageFee(pg,s),null,mid,sid),null)}finally{S.paying=false}
   if(isPhone())haptic();
   openReceipt(mid,sid,true);
 }
 function findCode(c){
-  const out=[];finMonths().forEach(m=>{const e=(view("fp-"+m.id)||{}).e||{};Object.keys(e).forEach(sid=>{const p=payOf(m.id,sid);if(p&&p.c===c)out.push({m:m,s:student(sid),p:p})})});
-  return out.filter(x=>x.s);
+  const g=curGroup(),m=curPage();if(!g||!m)return [];
+  return roster(g.id).map(s=>({m:m,s:s,p:payOf(m.id,s.id)})).filter(x=>x.p&&x.p.c===c);
 }
 function vcodeRes(v){
-  if(v.length<4)return '<div class="sub">اكتب الكود اللي مع الطالب.</div>';
+  if(v.length<2)return '<div class="sub">اكتب الكود اللي مع الطالب.</div>';
   const r=findCode(v);
-  if(!r.length)return '<div class="vres no"><b>مفيش دفع متسجل بالكود ده</b></div>';
+  if(!r.length)return '<div class="vres no"><b>مفيش حد دفع بالكود ده في الصفحة دي</b></div>';
   return r.map(x=>{const g=(core().groups||{})[x.s.g];return '<button type="button" class="vres ok" data-act="receipt" data-mid="'+x.m.id+'" data-id="'+x.s.id+'"><b>✓ '+esc(x.s.n)+'</b><span>'+esc(g?g.n:"")+' — '+esc(pageLabel(x.m.n))+(x.p.a?' — '+money(x.p.a):'')+'</span><span>'+payWhen(x.p)+'</span></button>'}).join("");
 }
 function monthName(mid){const m=finMonths().find(x=>x.id===mid);return m?m.n:""}
@@ -1397,7 +1398,7 @@ function renderSheet(){
   }
   else if(s.type==="vcode"){
     const k=d=>'<button type="button" class="key" data-act="vk" data-k="'+d+'">'+ar(d)+'</button>';
-    h='<h2>تأكد من كود الدفع</h2><div class="amount" id="vcv" style="letter-spacing:.2em;direction:ltr">'+(ar(s.val)||'<span class="sub">····</span>')+'</div><div id="vcr">'+vcodeRes(s.val)+'</div>'+
+    const vg=curGroup(),vm=curPage();h='<div><h2>تأكد من كود الدفع</h2><div class="sub" style="margin-top:.3rem">'+esc(vg?vg.n:"")+(vm?' — '+esc(pageLabel(vm.n)):'')+'</div></div><div class="amount" id="vcv" style="letter-spacing:.2em;direction:ltr">'+(ar(s.val)||'<span class="sub">··</span>')+'</div><div id="vcr">'+vcodeRes(s.val)+'</div>'+
       '<div class="keys">'+[1,2,3,4,5,6,7,8,9].map(k).join("")+'<button type="button" class="key fn" data-act="vk" data-k="clr">مسح</button>'+k(0)+'<button type="button" class="key fn" data-act="vk" data-k="del" aria-label="حذف رقم">'+I.back+'</button></div>'+
       '<div class="acts"><button type="button" class="btn" data-act="close">إغلاق</button></div>';
   }
@@ -1662,9 +1663,9 @@ document.addEventListener("click",async ev=>{
     case "payedit":{const s=S.sheet;if(s)payAmount(s.mid,s.sid);return}
     case "unpay":{const s=S.sheet;if(!s)return;const st=student(s.sid),mid=s.mid,sid=s.sid,p=payOf(mid,sid);if(!st||!p)return;
       openSheetRaw({type:"confirm",fin:true,title:"إلغاء دفع "+st.n+"؟",msg:"هيرجع «لم يدفع»"+(p.c?"، والكود "+ar(p.c)+" هيتلغي":"")+".",yes:"إلغاء الدفع",fn:async()=>{await savePay(mid,sid,null,p);toast("اتلغى الدفع",()=>doUndo())}});return}
-    case "mkcode":{const s=S.sheet;if(!s||S.paying)return;S.paying=true;try{const p=payOf(s.mid,s.sid);if(p&&!p.c)await setPay(s.mid,s.sid,Object.assign(clone(p),{c:await newCode()}))}finally{S.paying=false}renderSheet();return}
-    case "vcode":openSheetRaw({type:"vcode",val:"",fin:true});return;
-    case "vk":{const s=S.sheet;if(!s)return;const k=el.dataset.k;s.val=k==="del"?s.val.slice(0,-1):k==="clr"?"":s.val.length<6?s.val+k:s.val;$("#vcv").innerHTML=ar(s.val)||'<span class="sub">····</span>';$("#vcr").innerHTML=vcodeRes(s.val);return}
+    case "mkcode":{const s=S.sheet;if(!s||S.paying)return;S.paying=true;try{const p=payOf(s.mid,s.sid);if(p&&!p.c)await setPay(s.mid,s.sid,Object.assign(clone(p),{c:await newCode(s.mid,s.sid)}))}finally{S.paying=false}renderSheet();return}
+    case "vcode":if(!curPage()){toast("اعمل صفحة الشهر الأول");return}openSheetRaw({type:"vcode",val:"",fin:true});return;
+    case "vk":{const s=S.sheet;if(!s)return;const k=el.dataset.k;s.val=k==="del"?s.val.slice(0,-1):k==="clr"?"":s.val.length<3?s.val+k:s.val;$("#vcv").innerHTML=ar(s.val)||'<span class="sub">··</span>';$("#vcr").innerHTML=vcodeRes(s.val);return}
     case "pgall":if(S.sheet){S.sheet.all=el.dataset.v==="1";$$('.sheet [data-act="pgall"]').forEach(b=>b.setAttribute("aria-pressed",String(b===el)))}return;
     case "gfee":{const g=curGroup();if(!g)return;openAmount({title:"اشتراك المجموعة الشهري",sub:g.n+" — لكل طالب مالوش اشتراك خاص",val:String(gFee(g.id)||""),kind:"gfee",gid:g.id});return}
     case "sfee":{const s=student(id);if(!s)return;const cur=sFee(id);openAmount({title:"اشتراك "+s.n,sub:"لو الطالب ده اشتراكه مختلف عن المجموعة",val:cur!=null?String(cur):"",kind:"sfee",sid:id,groupFee:gFee(s.g)});return}
@@ -1678,7 +1679,7 @@ document.addEventListener("click",async ev=>{
       else if(s.kind==="sfee"){const prev=sFee(s.sid);await setFin("sf",s.sid,v);pushUndo("fin",{kind:"sfee",label:"اشتراك خاص",sid:s.sid,prev:prev})}
       else if(s.kind==="pay"){
         const prev=payOf(s.mid,s.sid);if(S.paying)return;if(prev&&prev.a===v){openReceipt(s.mid,s.sid);return}
-        S.paying=true;try{await savePay(s.mid,s.sid,v>0?await payRec(v,prev):null,prev)}finally{S.paying=false}
+        S.paying=true;try{await savePay(s.mid,s.sid,v>0?await payRec(v,prev,s.mid,s.sid):null,prev)}finally{S.paying=false}
         if(v>0){openReceipt(s.mid,s.sid,true);updateAll();return}
       }
       closeSheet();updateAll();return}

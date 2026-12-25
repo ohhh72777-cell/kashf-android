@@ -190,7 +190,7 @@ def run():
     p.wait("!!document.querySelector('.pc')")
     time.sleep(0.5)
     p.tap(".pc")
-    ok("payment recorded with a real tap, code + time shown", p.wait("(document.querySelector('#rcode')||{textContent:''}).textContent.length===4&&document.querySelector('.rinfo').textContent.includes(':')", 20))
+    ok("payment recorded with a real tap, code + time shown", p.wait("(document.querySelector('#rcode')||{textContent:''}).textContent.length===2&&document.querySelector('.rinfo').textContent.includes(':')", 20))
     code = p.ev("document.querySelector('#rcode').textContent")
     shot("phone_receipt")
     p.click('.sheet [data-act="close"]')
