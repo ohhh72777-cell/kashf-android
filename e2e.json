@@ -1,0 +1,152 @@
+[
+ {
+  "name": "device",
+  "ok": true,
+  "detail": "Android API 34, ABI x86_64"
+ },
+ {
+  "name": "app opens directly (no browser), cold start ms",
+  "ok": true,
+  "detail": "1545"
+ },
+ {
+  "name": "running as native app, Capacitor plugins available",
+  "ok": true,
+  "detail": "['App', 'SplashScreen', 'Haptics', 'CapacitorCookies', 'WebView', 'Filesystem', 'Share', 'CapacitorHttp']"
+ },
+ {
+  "name": "WebView version",
+  "ok": true,
+  "detail": "Chrome/113.0.5672.136"
+ },
+ {
+  "name": "full screen (no browser bar)",
+  "ok": true,
+  "detail": "viewport 412x915, screen 412x915"
+ },
+ {
+  "name": "starts in device-storage mode",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "group + 40 students created",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "real finger taps mark students present",
+  "ok": true,
+  "detail": "[True, True, True]"
+ },
+ {
+  "name": "tap made right before the app was killed is kept",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "attendance survives killing the app",
+  "ok": true,
+  "detail": "[True, True, True, False]"
+ },
+ {
+  "name": "works in airplane mode",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "airplane-mode change still there after restart",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "no 'all present' button",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "finance opens with no PIN",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "payment recorded with a real tap, code + time shown",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "payment marked",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "after restart: opens with no PIN, payment intact",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "same code after restart",
+  "ok": true,
+  "detail": "٥٩"
+ },
+ {
+  "name": "second month is a page of its own",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "Back key returns to attendance",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "backup: share sheet opened",
+  "ok": true,
+  "detail": "mCurrentFocus=Window{19be549 u0 com.android.intentresolver/com.android.intentresolver.ChooserActivity}"
+ },
+ {
+  "name": "backup: file saved in Documents",
+  "ok": true,
+  "detail": "kashf-backup-2026-12-25.json"
+ },
+ {
+  "name": "board size landscape 1920x1080: all 40 students on one screen",
+  "ok": true,
+  "detail": "[1920, 1080, True]"
+ },
+ {
+  "name": "phone portrait",
+  "ok": true,
+  "detail": "[412, 915]"
+ },
+ {
+  "name": "exit button visible",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "exit button closes the app",
+  "ok": true,
+  "detail": "mCurrentFocus=Window{9a4e536 u0 com.android.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher}"
+ },
+ {
+  "name": "data intact after exiting with the button",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "web-version backup restored with the same student IDs",
+  "ok": true,
+  "detail": "['ck9vjptp', 'piu1hk9d', 'ujeh1kf4']"
+ },
+ {
+  "name": "old backup: its PIN opens finance (asked once)",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "no app crash in logcat",
+  "ok": true,
+  "detail": ""
+ }
+]

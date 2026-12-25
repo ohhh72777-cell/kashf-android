@@ -1,0 +1,32 @@
+# Android E2E: 30/30 passed
+
+- ✅ device — `Android API 34, ABI x86_64`
+- ✅ app opens directly (no browser), cold start ms — `1545`
+- ✅ running as native app, Capacitor plugins available — `['App', 'SplashScreen', 'Haptics', 'CapacitorCookies', 'WebView', 'Filesystem', 'Share', 'CapacitorHttp']`
+- ✅ WebView version — `Chrome/113.0.5672.136`
+- ✅ full screen (no browser bar) — `viewport 412x915, screen 412x915`
+- ✅ starts in device-storage mode
+- ✅ group + 40 students created
+- ✅ real finger taps mark students present — `[True, True, True]`
+- ✅ tap made right before the app was killed is kept
+- ✅ attendance survives killing the app — `[True, True, True, False]`
+- ✅ works in airplane mode
+- ✅ airplane-mode change still there after restart
+- ✅ no 'all present' button
+- ✅ finance opens with no PIN
+- ✅ payment recorded with a real tap, code + time shown
+- ✅ payment marked
+- ✅ after restart: opens with no PIN, payment intact
+- ✅ same code after restart — `٥٩`
+- ✅ second month is a page of its own
+- ✅ Back key returns to attendance
+- ✅ backup: share sheet opened — `mCurrentFocus=Window{19be549 u0 com.android.intentresolver/com.android.intentresolver.ChooserActivity}`
+- ✅ backup: file saved in Documents — `kashf-backup-2026-12-25.json`
+- ✅ board size landscape 1920x1080: all 40 students on one screen — `[1920, 1080, True]`
+- ✅ phone portrait — `[412, 915]`
+- ✅ exit button visible
+- ✅ exit button closes the app — `mCurrentFocus=Window{9a4e536 u0 com.android.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher}`
+- ✅ data intact after exiting with the button
+- ✅ web-version backup restored with the same student IDs — `['ck9vjptp', 'piu1hk9d', 'ujeh1kf4']`
+- ✅ old backup: its PIN opens finance (asked once)
+- ✅ no app crash in logcat
