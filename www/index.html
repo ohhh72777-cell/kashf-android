@@ -261,6 +261,23 @@ details.del summary::-webkit-details-marker{display:none}
 
 /* phone attendance header: hidden on the board */
 .phead,.pfilter{display:none}
+.btn.alarm{background:var(--bad-soft);border-color:var(--bad);color:var(--bad-text)}
+.btn.alarm .badge{background:var(--bad);color:#fff}
+.card .ab.hot{background:var(--bad-soft);color:var(--bad-text);border-radius:.5rem;padding:.05rem .45rem;align-self:flex-start}
+.banner.alarmb{background:var(--bad-soft);color:var(--bad-text)}
+.alscroll{max-height:52vh;overflow-y:auto;display:flex;flex-direction:column;gap:.6rem}
+.sres.alr{max-height:none;overflow:visible}.sres small.hot{color:var(--bad-text);font-weight:700}
+.alg{font-size:1rem;margin:0}.finish .names .hot{background:var(--bad-soft);color:var(--bad-text)}
+.matrix.one .mrow{min-width:0}.pc b{font-size:1rem}
+.pwhen{justify-content:center;color:var(--muted);font-weight:600;font-size:.92rem;text-align:center}
+.rcode{background:var(--accent-soft);border-radius:1.1rem;padding:.9rem;display:flex;flex-direction:column;align-items:center;gap:.1rem;font-weight:700}
+.rcode b{font-family:var(--display);font-size:3.6rem;line-height:1.25;letter-spacing:.16em;margin-inline-end:-.16em;direction:ltr;color:var(--accent)}
+.rinfo{display:flex;flex-direction:column;gap:.4rem}
+.rinfo div{display:flex;justify-content:space-between;gap:.8rem;padding:.55rem .9rem;border-radius:.8rem;background:var(--bg)}
+.vres{width:100%;border:none;border-radius:1rem;padding:.8rem 1rem;display:flex;flex-direction:column;gap:.15rem;align-items:center;text-align:center}
+.vres b{font-size:1.15rem}.vres.ok{background:var(--ok-soft);color:var(--ok-text)}.vres.no{background:var(--bad-soft);color:var(--bad-text)}
+.paym div>span{text-align:end}.paym small{display:block;font-weight:600;opacity:.95}
+.two{display:grid;grid-template-columns:1.6fr 1fr;gap:.7rem}.two input{width:100%;min-width:0}
 @media (max-width:760px){
   /* ---- Phone. One layer only: everything below overrides the board rules above by order,
      with the same selectors, so nothing here can leak to the board (>760px). ---- */
@@ -485,10 +502,12 @@ function setHTML(el,h){if(el&&el._h!==h){el.innerHTML=h;el._h=h}}
 const times=n=>n===1?"مرة":n===2?"مرتين":n<=10?ar(n)+" مرات":ar(n)+" مرة";
 
 const I={
+  bell:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0112 0v5l1.8 2H4.2zM10 21h4"/></svg>',
+  key:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h16M4 15h16M10 4L8 20M16 4l-2 16"/></svg>',
   check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   att:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M8.5 14l2.5 2.5 4.5-5"/></svg>',
   stu:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.8a3.5 3.5 0 010 6.4M18.5 14.8c1.7.8 2.7 2.5 3 5.2"/></svg>',
-  fin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10.5" width="16" height="10.5" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 018 0v3"/><circle cx="12" cy="15.7" r="1.4"/></svg>',
+  fin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 12h.01M18 12h.01"/></svg>',
   set:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>',
   undo:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 8H8.5V2.5"/><path d="M8.6 8A8 8 0 1112 20"/></svg>',
   search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
@@ -681,6 +700,34 @@ function absentCounts(gid,date){
   }
   return out;
 }
+/* Absence alert: how many of the group's latest registers in a row each student missed.
+   Only days whose register was really taken count (same rule as the student record). */
+const alertN=()=>{const v=Number((core().set||{}).alertN);return v>=1&&v<=5?v:2};
+async function loadAtt(){try{S.hist=await attendanceDocs()}catch(e){return}scheduleRender()}
+function streaks(gid,date,incl){
+  const days=[],pre="a-"+gid+"-",names=new Set(Object.keys(S.hist||{}).concat(Object.keys(Sync.docs)).filter(n=>n.indexOf(pre)===0&&/^\d{4}-\d{2}$/.test(n.slice(pre.length))));
+  names.forEach(n=>{
+    const v=Sync.docs[n]&&view(n)||(S.hist||{})[n],d=v&&v.d;if(!d)return;const mk=n.slice(pre.length);
+    for(const dd of Object.keys(d)){const day=mk+"-"+dd,m=d[dd];
+      if(isObj(m)&&(day<date||(incl&&day===date))&&Object.keys(m).some(k=>m[k]===1))days.push([day,m])}
+  });
+  days.sort((a,b)=>a[0]<b[0]?1:-1);
+  const out={};
+  roster(gid).forEach(s=>{const since=[s.c||"",s.gs||""].sort().pop();let n=0,first="";
+    for(const [day,m] of days){if(m[s.id]===1||(since&&day<since))break;n++;first=day}
+    if(n)out[s.id]={n:n,from:first};
+  });
+  return out;
+}
+function alertList(gid){
+  const k=streaks(gid,S.date,false),t=alertN();
+  return roster(gid).filter(s=>k[s.id]&&k[s.id].n>=t).map(s=>({s:s,n:k[s.id].n,from:k[s.id].from})).sort((a,b)=>b.n-a.n||cmpName(a.s,b.s));
+}
+const classes=n=>n===1?"حصة":n===2?"حصتين":n<=10?ar(n)+" حصص":ar(n)+" حصة";
+const inRow=n=>n===1?"غاب الحصة اللي فاتت":"غاب "+classes(n)+" ورا بعض";
+const alertRule=()=>alertN()===1?"غابوا الحصة اللي فاتت":"غابوا "+classes(alertN())+" أو أكتر ورا بعض";
+const nStu=n=>n===1?"طالب واحد":n===2?"طالبين":n<=10?ar(n)+" طلاب":ar(n)+" طالب";
+
 /* The register's date is "today" unless the teacher opened another day. When the real day changes
    (app resumed from the background, left open past midnight, or the next tap), jump to today's register:
    yesterday's records stay as they were, and undo cannot reach back into the previous day. */
@@ -695,11 +742,10 @@ function checkDay(){
 function pushUndo(scope,u){const a=S.undo[scope];a.push(u);if(a.length>80)a.shift();renderDock()}
 
 /* =====================================================================
-   Finance: envelope encryption. A random 256-bit data key encrypts
-   every finance value separately (AES-GCM); the data key is stored only
-   wrapped by a key derived from the PIN (PBKDF2-SHA256), and a second
-   copy wrapped by a 12-digit recovery code. Amounts never reach the
-   cloud or this device's storage in plain text.
+   Finance. Values keep the encrypted format of the earlier versions (AES-GCM, one random data
+   key), so nothing stored had to be converted. Since 1.1.0 there is no PIN: the data key is kept
+   in the "keys" doc as pk and finance opens by itself. Data made with a PIN needs that PIN one
+   last time, to get its key out.
    ===================================================================== */
 const te=new TextEncoder(),td=new TextDecoder();
 function b64(u8){let s="";for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s)}
@@ -723,48 +769,51 @@ function decVal(s){
 }
 async function decryptDoc(n){const v=view(n);if(!v)return;const jobs=[];(function walk(o){for(const k in o){const x=o[k];if(typeof x==="string"&&x.length>30&&!F.cache.has(x)){jobs.push(decRaw(F.key,x).then(u=>F.cache.set(x,JSON.parse(td.decode(u))),()=>F.cache.set(x,{bad:1})))}else if(isObj(x))walk(x)}})(v);await Promise.all(jobs)}
 const keysDoc=()=>view("keys");
-const hasPin=()=>{const k=keysDoc();return !!(k&&k.wp&&k.s)};
-function genRecovery(){const a=crypto.getRandomValues(new Uint32Array(12));return Array.from(a,x=>x%10).join("")}
-async function setupPin(pin){
-  const cur=await withTimeout(Sync.be.get("keys"),8000).catch(()=>keysDoc());
-  if(cur&&cur.wp)return {exists:true};
-  const raw=crypto.getRandomValues(new Uint8Array(32));
-  const s=b64(crypto.getRandomValues(new Uint8Array(16))),rs=b64(crypto.getRandomValues(new Uint8Array(16)));
-  const rc=genRecovery();
-  const wp=await encRaw(await kdf(pin,s,KDF_IT),raw);
-  const wr=await encRaw(await kdf(rc,rs,KDF_IT),raw);
-  write("keys",{v:1,it:KDF_IT,s:s,wp:wp,rs:rs,wr:wr,t:Date.now()});
-  await useRaw(raw);
-  return {code:rc};
+const needOldPin=()=>{const k=keysDoc();return !!(k&&k.wp&&k.s&&!k.pk)};
+function openFin(){
+  if(F.key)return Promise.resolve(true);
+  if(F.opening)return F.opening;
+  F.opening=(async()=>{
+    await waitKnown("keys",3000);
+    const k=keysDoc();
+    if(k&&k.pk)await useRaw(unb64(k.pk));
+    else if(k&&k.wp)return false;
+    else{const raw=crypto.getRandomValues(new Uint8Array(32));write("keys",{v:2,pk:b64(raw),t:Date.now()});await useRaw(raw)}
+    await finLoaded();
+    if(Sync.legacy&&!finV().lg)await migrateLegacyFinance();
+    else if(finV().lg&&!finV().sc&&Sync.legacy)scrubLegacyLater();
+    return true;
+  })().catch(e=>{Sync.lastErr=e;return false}).finally(()=>{F.opening=null;scheduleRender()});
+  return F.opening;
+}
+/* every finance doc is in memory and readable */
+async function finLoaded(){
+  syncWanted();await waitKnown("fin",3000);await decryptDoc("fin");
+  syncWanted();const ns=finMonths().map(m=>"fp-"+m.id);
+  await Promise.all(ns.map(async n=>{await waitKnown(n,3000);await decryptDoc(n)}));
 }
 async function unlockWith(secret,recovery){
   const k=keysDoc();if(!k)return false;
   try{const kek=await kdf(secret,recovery?k.rs:k.s,k.it||KDF_IT);const raw=await decRaw(kek,recovery?k.wr:k.wp);await useRaw(raw);return true}
   catch(e){return false}
 }
-async function changePin(pin){
-  if(!F.raw)return false;
-  const s=b64(crypto.getRandomValues(new Uint8Array(16)));
-  const wp=await encRaw(await kdf(pin,s,KDF_IT),F.raw);
-  write("keys",{s:s,wp:wp,it:KDF_IT,t:Date.now()});return true;
-}
-function lockFin(){
-  if(F.raw)F.raw.fill(0);F.raw=null;F.key=null;F.cache.clear();F.pending.clear();
-  S.undo.fin=[];S.pp=null;clearTimeout(F.idleT);
-  if(S.sheet&&S.sheet.fin)closeSheet();
-  syncWanted();
-}
-function bumpIdle(){if(!F.key)return;clearTimeout(F.idleT);F.idleT=setTimeout(()=>{lockFin();if(S.screen==="fin")mountView();toast("الحسابات اتقفلت تلقائيًا")},180000)}
-document.addEventListener("visibilitychange",()=>{if(document.hidden&&F.key){lockFin();if(S.screen==="fin")mountView()}if(!document.hidden){checkDay();kick(0)}});
+function resetFin(){F.raw=null;F.key=null;F.cache.clear();F.pending.clear();S.undo.fin=[];S.pp=null;syncWanted()}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){checkDay();kick(0)}});
 window.addEventListener("focus",()=>checkDay());
 setInterval(()=>{if(!document.hidden)checkDay()},60000);
-document.addEventListener("pointerdown",bumpIdle,{passive:true});
 
 const finV=()=>view("fin")||{};
 function finMonths(){const mo=finV().mo||{},out=[];for(const id of Object.keys(mo)){const m=decVal(mo[id]);if(m&&!m.x&&!m.bad)out.push(Object.assign({id},m))}return out.sort((a,b)=>(a.o||0)-(b.o||0))}
 function gFee(gid){const c=(finV().gf||{})[gid];const v=c?decVal(c):null;return typeof v==="number"?v:0}
 function sFee(sid){const c=(finV().sf||{})[sid];const v=c?decVal(c):null;return typeof v==="number"?v:null}
 function feeOf(s){const f=sFee(s.id);return f!=null?f:gFee(s.g)}
+/* A page = one month, or one extra item (k:"i", e.g. a booklet) with its own price f and,
+   when g is set, for one group only. */
+function pagesOf(gid){return finMonths().filter(m=>!m.g||m.g===gid)}
+function pageFee(m,s){return m&&m.k==="i"?m.f||0:feeOf(s)}
+function curPage(){return finMonths().find(m=>m.id===S.fin.mid)||null}
+function defaultPage(pages){const mo=pages.filter(m=>m.k!=="i"),l=mo.length?mo:pages;return l.length?l[l.length-1].id:null}
+const pageLabel=n=>{const i=MONTHS.indexOf(n);return i<0?n:"شهر "+ar(i+1)+" · "+n};
 function payOf(mid,sid){const v=view("fp-"+mid),c=v&&v.e&&v.e[sid];const p=c?decVal(c):null;return p&&p.p?p:null}
 function payState(p,fee){if(!p)return "none";if(fee>0&&(p.a||0)<fee)return "part";return "paid"}
 async function setPay(mid,sid,val){write("fp-"+mid,{e:{[sid]:await encVal(val)}})}
@@ -828,14 +877,16 @@ function renderDock(){
   const g=curGroup();
   if(S.screen==="att"&&g&&isPhone()){
     const nU=S.undo.att.length;
-    h+='<button type="button" class="btn primary" data-act="allpresent">'+I.all+'الكل حاضر</button>';
+    const nA=alertList(g.id).length;
+    h+='<button type="button" class="btn'+(nA?' alarm':'')+'" data-act="alerts">'+I.bell+'تنبيه'+(nA?'<span class="badge">'+ar(nA)+'</span>':'')+'</button>';
     h+='<button type="button" class="btn" data-act="absonly"'+(S.absOnly?' aria-pressed="true"':'')+'>'+I.absent+'الغائبين</button>';
     h+='<button type="button" class="btn" data-act="search"'+(S.search?' aria-pressed="true"':'')+'>'+I.search+'بحث</button>';
     h+='<button type="button" class="btn" data-act="undo"'+(nU?'':' disabled')+'>'+I.undo+'تراجع'+(nU?'<span class="badge">'+ar(nU)+'</span>':'')+'</button>';
     h+='<button type="button" class="btn" data-act="finish">'+I.flag+'إنهاء</button>';
   }else if(S.screen==="att"&&g){
     const nU=S.undo.att.length;
-    h+='<button type="button" class="btn primary" data-act="allpresent">'+I.all+'كله حاضر</button>';
+    const nA=alertList(g.id).length;
+    h+='<button type="button" class="btn'+(nA?' alarm':'')+'" data-act="alerts">'+I.bell+'تنبيه الغياب'+(nA?'<span class="badge">'+ar(nA)+'</span>':'')+'</button>';
     h+='<button type="button" class="btn" data-act="undo"'+(nU?'':' disabled')+'>'+I.undo+'تراجع'+(nU?'<span class="badge">'+ar(nU)+'</span>':'')+'</button>';
     h+='<button type="button" class="btn" data-act="search"'+(S.search?' aria-pressed="true"':'')+'>'+I.search+'بحث</button>';
     h+='<button type="button" class="btn sm ghost" data-act="copyabs">'+I.copy+'نسخ الغائبين</button>';
@@ -844,11 +895,11 @@ function renderDock(){
     const nU=S.undo.fin.length,amt=S.fin.mode==="amt";
     h+='<button type="button" class="btn" data-act="undo"'+(nU?'':' disabled')+'>'+I.undo+'تراجع'+(nU?'<span class="badge">'+ar(nU)+'</span>':'')+'</button>';
     h+='<button type="button" class="btn fmode" data-act="fmode" data-v="'+(amt?"tap":"amt")+'" aria-pressed="'+amt+'">'+(amt?I.edit+'ضغطة = مبلغ':I.check+'ضغطة = دفع كامل')+'</button>';
-    h+='<button type="button" class="btn danger" data-act="lock">'+I.lock+'قفل الحسابات</button>';
+    h+='<button type="button" class="btn" data-act="vcode">'+I.key+'تأكد من كود</button>';
   }else if(S.screen==="fin"&&F.key){
     const nU=S.undo.fin.length;
     h+='<button type="button" class="btn" data-act="undo"'+(nU?'':' disabled')+'>'+I.undo+'تراجع'+(nU?'<span class="badge">'+ar(nU)+'</span>':'')+'</button>';
-    h+='<button type="button" class="btn danger" data-act="lock">'+I.lock+'قفل الحسابات</button>';
+    h+='<button type="button" class="btn" data-act="vcode">'+I.key+'تأكد من كود</button>';
   }
   a.innerHTML=h;
 }
@@ -862,9 +913,9 @@ function mountView(){
   const v=$("#view");v.scrollTop=0;
   v.innerHTML=MOUNT[S.screen]();
   renderTabs();syncWanted();updateAll();
+  if(S.screen==="att"&&S.ready)loadAtt();
 }
 function setScreen(sc){
-  if(S.screen==="fin"&&sc!=="fin"&&DEV.lockOnLeave&&F.key)lockFin();
   S.screen=sc;S.search=false;S.q="";S.pp=null;S.absOnly=null;
   LS.set("k2:ui",{gid:S.gid});
   mountView();
@@ -907,16 +958,17 @@ UPDATE.att=()=>{
     '<div class="stat bad"><span>غائب</span><b id="sAbs">'+ar(absent)+'</b></div>'+
     '<div class="stat wide"><span>نسبة الحضور</span><b id="sPct">'+ar(pct)+'٪</b><div class="meter"><i id="sBar" style="width:'+pct+'%"></i></div></div>';
   const qn=norm(S.q);let shown=S.absOnly?list.filter(s=>S.absOnly.has(s.id)):list;if(qn)shown=shown.filter(s=>norm(s.n).indexOf(qn)>=0);
-  const abs=(core().set||{}).showAbs===0?null:absentCounts(g.id,S.date);
+  const abs=(core().set||{}).showAbs===0?null:absentCounts(g.id,S.date),al={};
+  alertList(g.id).forEach(x=>{al[x.s.id]=x.n});
   let h="";
   if(!shown.length)h='<div class="empty">مفيش اسم بالشكل ده في المجموعة.</div>';
   shown.forEach(s=>{
     const on=dm[s.id]===1,idx=list.indexOf(s)+1,c=abs&&abs[s.id];
-    h+='<button type="button" class="card'+(on?' on':'')+'" data-act="tog" data-id="'+s.id+'" aria-pressed="'+on+'"><span class="no">'+ar(idx)+'</span><span class="tx"><span class="nm">'+esc(s.n)+'</span>'+(c?'<span class="ab">غاب '+times(c)+' الشهر ده</span>':'')+'</span><span class="ck">'+I.check+'</span></button>';
+    h+='<button type="button" class="card'+(on?' on':'')+'" data-act="tog" data-id="'+s.id+'" aria-pressed="'+on+'"><span class="no">'+ar(idx)+'</span><span class="tx"><span class="nm">'+esc(s.n)+'</span>'+(al[s.id]?'<span class="ab hot">'+inRow(al[s.id])+'</span>':c?'<span class="ab">غاب '+times(c)+' الشهر ده</span>':'')+'</span><span class="ck">'+I.check+'</span></button>';
   });
   gridEl.className=shown.length?"grid":"";
   // one tap = flip classes on the existing rows; rebuild only when the list itself changed
-  const sig=shown.map(s=>s.id+"|"+s.n+"|"+(abs&&abs[s.id]||0)).join(",")+"#"+list.length;
+  const sig=shown.map(s=>s.id+"|"+s.n+"|"+(abs&&abs[s.id]||0)+"|"+(al[s.id]||0)).join(",")+"#"+list.length;
   if(gridEl._sig===sig&&gridEl.children.length===shown.length){
     shown.forEach((s,i)=>{const el=gridEl.children[i],on=dm[s.id]===1;if(el.classList.contains("on")!==on){el.classList.toggle("on",on);el.setAttribute("aria-pressed",String(on))}});
     gridEl._h=h;
@@ -948,6 +1000,10 @@ function renderBanner(){
   }
   else if(Sync.be&&Sync.be.kind==="local")h='<div class="banner"><span>انت مش مسجل دخول بحسابك في Claude على الجهاز ده، فالبيانات بتتحفظ هنا بس ومش هتظهر على أجهزتك التانية.</span></div>';
   else if(Sync.fatal)h='<div class="banner"><span>تعديل اترفض من السحابة ('+esc(Sync.fatal.code||"")+'). باقي التعديلات شغالة. لو اتكرر، اعمل نسخة احتياطية من الإعدادات.</span><button type="button" class="btn sm" data-act="dismissfatal">تمام</button></div>';
+  if(!h&&S.screen==="att"&&isPhone()&&curGroup()){
+    const gid=curGroup().id,n=alertList(gid).length;
+    if(n&&!(S.seenAl||{})[gid+S.date+n])h='<div class="banner alarmb"><span>'+nStu(n)+' '+(n===1?inRow(alertList(gid)[0].n):n===2?alertRule().replace("غابوا","غايبين"):alertRule())+'.</span><button type="button" class="btn sm" data-act="alerts">الأسماء</button></div>';
+  }
   setHTML(b,h);
 }
 function toggleStudent(sid){
@@ -1034,34 +1090,26 @@ UPDATE.fin=()=>{
   renderBanner();
   const w=$("#fwrap");if(!w)return;
   if(!F.key){
-    if(!S.pp){
-      if(!hasPin()&&!(D("keys").known||D("keys").cached)){setHTML(w,'<div class="empty">بيحمّل…</div>');return}
-      S.pp=hasPin()?newPP("unlock"):null;
-    }
-    if(!S.pp){
-      w.innerHTML='<div class="lockwrap"><div class="lockcard"><div class="lk">'+I.lock+'</div><h2>الحسابات محمية برمز</h2>'+
-        '<div class="note">اختار رمز من ٤ أرقام. المبالغ هتتشفّر بيه قبل ما تتحفظ، ومش هتظهر على شاشة الحضور ولا لأي حد من غير الرمز.</div>'+
-        '<button type="button" class="btn primary" data-act="pinsetup">'+I.lock+'إنشاء رمز الحسابات</button></div></div>';
-      return;
-    }
+    if(!needOldPin()){S.pp=null;setHTML(w,'<div class="empty">بيحمّل…</div>');openFin();return}
+    if(!S.pp)S.pp=newPP("unlock");
     if(!$("#ppcard"))setHTML(w,'<div class="lockwrap"><div class="lockcard" id="ppcard">'+ppHtml(S.pp)+'</div></div>');
     return;
   }
   const g=curGroup();
   if(!g){w.innerHTML='<div class="empty">اعمل مجموعة وضيف طلاب الأول.</div>';return}
-  const months=finMonths();
+  const months=pagesOf(g.id);
   if(S.fin.mid&&!F.pending.size&&!months.some(m=>m.id===S.fin.mid))S.fin.mid=null;
-  if(!S.fin.mid&&months.length)S.fin.mid=months[months.length-1].id;
+  if(!S.fin.mid&&months.length)S.fin.mid=defaultPage(months);
+  const pg=months.find(m=>m.id===S.fin.mid);
+  if(months.length&&!pg){setHTML(w,'<div class="empty">بيحمّل…</div>');return}
   const list=roster(g.id),gf=gFee(g.id),mid=S.fin.mid;
   if(isPhone()){finPhone(w,g,months,list);return}
-  let h='<div class="fbar"><button type="button" class="btn" data-act="gfee">اشتراك المجموعة: <b>'+(gf?money(gf):"مش محدد")+'</b></button>'+
-    '<div class="mchips">'+months.map(m=>'<button type="button" class="mchip" data-act="month" data-id="'+m.id+'" aria-pressed="'+(m.id===mid)+'">'+esc(m.n)+'</button>').join("")+
-    '<button type="button" class="mchip add" data-act="newmonth">+ شهر جديد</button></div></div>';
-  if(!months.length){w.innerHTML=h+'<div class="empty"><h2>ابدأ بأول شهر</h2><div>كل شهر بتعمله بيظهر عمود جديد قدام كل الطلاب.</div><div class="quick">'+monthQuick()+'</div></div>';return}
+  let h='<div class="fbar">'+(pg&&pg.k==="i"?'<button type="button" class="btn" data-act="month" data-id="'+pg.id+'">سعر '+esc(pg.n)+': <b>'+(pg.f?money(pg.f):"مش محدد")+'</b></button>':'<button type="button" class="btn" data-act="gfee">اشتراك المجموعة: <b>'+(gf?money(gf):"مش محدد")+'</b></button>')+
+    '<div class="mchips">'+months.map(m=>'<button type="button" class="mchip" data-act="month" data-id="'+m.id+'" aria-pressed="'+(m.id===mid)+'">'+esc(pageLabel(m.n))+'</button>').join("")+
+    '<button type="button" class="mchip add" data-act="newmonth">+ صفحة جديدة</button></div></div>';
+  if(!months.length){w.innerHTML=h+'<div class="empty"><h2>ابدأ بأول شهر</h2><div>كل شهر بتعمله بيبقى في صفحة لوحده.</div><div class="quick">'+monthQuick()+'</div></div>';return}
   if(!list.length){w.innerHTML=h+'<div class="empty">المجموعة دي مفيهاش طلاب.</div>';return}
-  let col=0,exp=0,paid=0,part=0,none=0;
-  list.forEach(s=>{const f=feeOf(s),p=payOf(mid,s.id),st=payState(p,f);exp+=f;if(p)col+=p.a||0;if(st==="paid")paid++;else if(st==="part")part++;else none++});
-  const late=part+none;
+  const {col,exp,paid,part,late}=finCounts(list,pg);
   h+='<div class="atthead"><div class="stats" style="margin-inline-start:0">'+
     '<div class="stat ok"><span>دفعوا</span><b>'+ar(paid)+'</b></div>'+
     '<div class="stat bad"><span>متأخرين</span><b>'+ar(late)+'</b></div>'+
@@ -1074,44 +1122,50 @@ UPDATE.fin=()=>{
     '<div class="seg" role="group" aria-label="عرض"><button type="button" data-act="ffilter" data-v="all" aria-pressed="'+(S.fin.filter==="all")+'">الكل</button><button type="button" data-act="ffilter" data-v="late" aria-pressed="'+(S.fin.filter==="late")+'">المتأخرين ('+ar(late)+')</button></div>'+
     (late?'<button type="button" class="btn sm" data-act="copylate">'+I.copy+'نسخ أسماء المتأخرين</button>':'')+
     '</div></div>';
-  h+=finMatrix(list,months,mid);
+  h+=finMatrix(list,pg);
   setHTML(w,h);
 };
-/* the students × months list: shared by the board and the phone */
-function finMatrix(list,months,mid){
-  const shown=S.fin.filter==="late"?list.filter(s=>payState(payOf(mid,s.id),feeOf(s))!=="paid"):list;
-  const narrow=window.innerWidth<760;
-  const tpl=narrow?'grid-template-columns:minmax(6rem,1fr) 4.8rem repeat('+months.length+',6rem)':'grid-template-columns:2.6rem minmax(14rem,1fr) 8rem repeat('+months.length+',minmax(8.5rem,11rem))';
-  let h='<div class="matrix"><div class="mrow mhead" style="'+tpl+'">'+(narrow?'':'<span class="mno">#</span>')+'<span class="mname">الطالب</span><span style="justify-content:center">الاشتراك</span>'+
-    months.map(m=>'<button type="button" class="mhcell" data-act="month" data-id="'+m.id+'" aria-pressed="'+(m.id===mid)+'">'+esc(m.n)+'</button>').join("")+'</div>';
-  if(!shown.length)h+='<div class="empty" style="border:none">كل المجموعة دفعت الشهر ده.</div>';
+/* the students list of ONE page (month or item): shared by the board and the phone */
+function finMatrix(list,pg){
+  const mid=pg.id,item=pg.k==="i";
+  const shown=S.fin.filter==="late"?list.filter(s=>payState(payOf(mid,s.id),pageFee(pg,s))!=="paid"):list;
+  const narrow=isPhone();
+  const tpl=narrow?'grid-template-columns:minmax(6rem,1fr) '+(item?'':'4.8rem ')+'8rem':'grid-template-columns:2.6rem minmax(14rem,1fr) '+(item?'':'9rem ')+'minmax(11rem,15rem) minmax(13rem,17rem)';
+  let h='<div class="matrix one"><div class="mrow mhead" style="'+tpl+'">'+(narrow?'':'<span class="mno">#</span>')+'<span class="mname">الطالب</span>'+(item?'':'<span style="justify-content:center">الاشتراك</span>')+
+    '<span style="justify-content:center">'+esc(pageLabel(pg.n))+'</span>'+(narrow?'':'<span style="justify-content:center">وقت الدفع</span>')+'</div>';
+  if(!shown.length)h+='<div class="empty" style="border:none">كل المجموعة دفعت.</div>';
   shown.forEach(s=>{
-    const f=feeOf(s),custom=sFee(s.id)!=null;
+    const f=pageFee(pg,s),custom=sFee(s.id)!=null,p=payOf(mid,s.id),st=payState(p,f),when=p?payWhen(p,narrow):"";
     h+='<div class="mrow" style="'+tpl+'">'+(narrow?'':'<span class="mno">'+ar(list.indexOf(s)+1)+'</span>')+'<span class="mname">'+esc(s.n)+'</span>'+
-      '<span><button type="button" class="fee'+(custom?' custom':'')+'" data-act="sfee" data-id="'+s.id+'">'+(f?money(f):"—")+'</button></span>';
-    months.forEach(m=>{
-      const p=payOf(m.id,s.id),st=payState(p,f);
-      let inner=st==="paid"?I.check+(p.a?'<small>'+money(p.a)+'</small>':''):st==="part"?'جزئي<small>'+money(p.a)+' من '+money(f)+'</small>':'لم يدفع'+(f?'<small>'+money(f)+'</small>':'');
-      h+='<span><button type="button" class="pc '+(st==="paid"?"paid":st==="part"?"part":"")+(m.id===mid&&months.length>1?" sel":"")+'" data-act="pay" data-mid="'+m.id+'" data-id="'+s.id+'" aria-label="'+esc(s.n+" "+m.n)+'">'+inner+'</button></span>';
-    });
-    h+='</div>';
+      (item?'':'<span><button type="button" class="fee'+(custom?' custom':'')+'" data-act="sfee" data-id="'+s.id+'">'+(f?money(f):"—")+'</button></span>');
+    let inner=st==="paid"?(p.a?'<b>✓ '+money(p.a)+'</b>':I.check):st==="part"?'جزئي<small>'+money(p.a)+' من '+money(f)+'</small>':'لم يدفع'+(f?'<small>'+money(f)+'</small>':'');
+    if(narrow&&when)inner+='<small>'+when+'</small>';
+    h+='<span><button type="button" class="pc '+(st==="paid"?"paid":st==="part"?"part":"")+'" data-act="pay" data-mid="'+mid+'" data-id="'+s.id+'" aria-label="'+esc(s.n+" "+pg.n)+'">'+inner+'</button></span>'+
+      (narrow?'':'<span class="pwhen">'+when+'</span>')+'</div>';
   });
   return h+'</div>';
 }
+/* "١:٥٧ ص" and date + time of a payment (payments made before 1.1.0 have a date only) */
+function clock(t){const d=new Date(t),H=d.getHours();return ar((H%12)||12)+":"+ar(pad2(d.getMinutes()))+(H<12?" ص":" م")}
+function payWhen(p,short){
+  if(p.t){const d=new Date(p.t);return short?ar(d.getDate())+"/"+ar(d.getMonth()+1)+" · "+clock(p.t):fmtWd.format(d)+" "+shortDate(ymd(d))+" · "+clock(p.t)}
+  return p.d?(short?ar(Number(p.d.slice(8)))+"/"+ar(Number(p.d.slice(5,7))):fmtWd.format(parseD(p.d))+" "+shortDate(p.d)):"";
+}
 /* phone finance: one compact sticky header, then the list fills the rest of the screen */
-function finCounts(list,mid){
+function finCounts(list,pg){const mid=pg.id;
   const o={total:list.length,col:0,exp:0,paid:0,part:0,none:0};
-  list.forEach(s=>{const f=feeOf(s),p=payOf(mid,s.id),st=payState(p,f);o.exp+=f;if(p)o.col+=p.a||0;if(st==="paid")o.paid++;else if(st==="part")o.part++;else o.none++});
+  list.forEach(s=>{const f=pageFee(pg,s),p=payOf(mid,s.id),st=payState(p,f);o.exp+=f;if(p)o.col+=p.a||0;if(st==="paid")o.paid++;else if(st==="part")o.part++;else o.none++});
   o.late=o.part+o.none;return o;
 }
 function finPhone(w,g,months,list){
-  const mid=S.fin.mid,gf=gFee(g.id);
+  const mid=S.fin.mid,gf=gFee(g.id),pg=months.find(m=>m.id===mid),item=!!pg&&pg.k==="i";
   let h='<div class="phead fhead" id="fhead"><div class="ph-row">'+
     '<button type="button" class="ph-group" data-act="pickgroup" aria-label="اختيار المجموعة"><b>'+esc(g.n)+'</b>'+I.down2+'</button>'+
-    '<button type="button" class="ph-month" data-act="'+(months.length?"pickmonth":"newmonth")+'" aria-label="اختيار الشهر"><span class="mw"><span class="wd">الشهر</span><span class="dt">'+(mid?esc(monthName(mid)):"+ شهر جديد")+'</span></span>'+I.down2+'</button><button type="button" class="hsearch" data-act="gsearch" aria-label="بحث عن طالب">'+I.search+'</button></div>';
-  if(!gf&&list.length)h+='<button type="button" class="pfilter fwarn" data-act="gfee"><span>اشتراك المجموعة مش محدد</span><b>حدّده</b></button>';
+    '<button type="button" class="ph-month" data-act="'+(months.length?"pickmonth":"newmonth")+'" aria-label="اختيار الصفحة"><span class="mw"><span class="wd">الصفحة</span><span class="dt">'+(pg?esc(pageLabel(pg.n)):"+ شهر جديد")+'</span></span>'+I.down2+'</button><button type="button" class="hsearch" data-act="gsearch" aria-label="بحث عن طالب">'+I.search+'</button></div>';
+  if(item&&!pg.f)h+='<button type="button" class="pfilter fwarn" data-act="month" data-id="'+mid+'"><span>السعر مش محدد</span><b>حدّده</b></button>';
+  if(!item&&!gf&&list.length)h+='<button type="button" class="pfilter fwarn" data-act="gfee"><span>اشتراك المجموعة مش محدد</span><b>حدّده</b></button>';
   if(months.length&&list.length){
-    const o=finCounts(list,mid),pct=o.exp?Math.min(100,Math.round(o.col/o.exp*100)):Math.round(o.paid/o.total*100);
+    const o=finCounts(list,pg),pct=o.exp?Math.min(100,Math.round(o.col/o.exp*100)):Math.round(o.paid/o.total*100);
     h+='<div class="ph-stats"><span class="g">✓ '+ar(o.paid)+' دفعوا</span><span class="r">'+ar(o.late)+' متأخر</span>'+(o.part?'<span class="w">'+ar(o.part)+' جزئي</span>':'')+
       '<span class="sp"></span><span class="m">'+money(o.col)+' من '+money(o.exp)+'</span></div>'+
       '<div class="ph-bar"><i style="width:'+pct+'%"></i></div>'+
@@ -1121,26 +1175,58 @@ function finPhone(w,g,months,list){
         (o.late?'<button type="button" class="fcopy" data-act="copylate" aria-label="نسخ أسماء المتأخرين">'+I.copy+'</button>':'')+'</div>';
   }
   h+='</div>';
-  if(!months.length)h+='<div class="empty"><h2>ابدأ بأول شهر</h2><div>كل شهر بتعمله بيظهر عمود جديد قدام كل الطلاب.</div><div class="quick">'+monthQuick()+'</div></div>';
+  if(!months.length)h+='<div class="empty"><h2>ابدأ بأول شهر</h2><div>كل شهر بتعمله بيبقى في صفحة لوحده.</div><div class="quick">'+monthQuick()+'</div></div>';
   else if(!list.length)h+='<div class="empty">المجموعة دي مفيهاش طلاب.</div>';
-  else h+=finMatrix(list,months,mid);
+  else h+=finMatrix(list,pg);
   setHTML(w,h);
 }
 function monthQuick(){
   const now=new Date(),cur=now.getMonth();const order=[];for(let i=-1;i<11;i++)order.push((cur+i+12)%12);
-  return order.map(i=>'<button type="button" class="btn" data-act="addmonth" data-n="'+MONTHS[i]+'">'+MONTHS[i]+'</button>').join("");
+  return order.map(i=>'<button type="button" class="btn" data-act="addmonth" data-n="'+MONTHS[i]+'">'+pageLabel(MONTHS[i])+'</button>').join("");
 }
 function uniqueMonthName(n){const names=finMonths().map(m=>m.n);if(names.indexOf(n)<0)return n;let y=new Date().getFullYear();let c=n+" "+ar(y);while(names.indexOf(c)>=0){y++;c=n+" "+ar(y)}return c}
-async function addMonth(name){
-  const id="m"+rid(7);await setFin("mo",id,{n:uniqueMonthName(name),o:Date.now(),x:0});S.fin.mid=id;syncWanted();
+async function addMonth(name,extra){
+  const id="m"+rid(7);await setFin("mo",id,Object.assign({n:uniqueMonthName(name),o:Date.now(),x:0},extra||{}));S.fin.filter="all";S.fin.mid=id;syncWanted();
 }
+/* 4-digit payment code, never used by another payment on any page */
+async function newCode(){
+  await finLoaded();const used=new Set();
+  finMonths().forEach(m=>{const e=(view("fp-"+m.id)||{}).e||{};Object.keys(e).forEach(s=>{const p=payOf(m.id,s);if(p&&p.c)used.add(p.c)})});
+  const len=used.size>4000?6:4,lo=Math.pow(10,len-1),span=9*lo;let c;
+  do{c=String(lo+crypto.getRandomValues(new Uint32Array(1))[0]%span)}while(used.has(c));
+  return c;
+}
+/* the record of a payment of a total of `a`: keeps the code of an earlier part payment, and lists each part with its time */
+async function payRec(a,old){
+  const t=Date.now(),r={a:a,p:1,d:todayStr(),t:t,c:old&&old.c||await newCode()};
+  if(old&&a>(old.a||0))r.l=(old.l||[{a:old.a||0,t:old.t||0,d:old.d||""}]).concat([{a:a-(old.a||0),t:t,d:r.d}]);
+  return r;
+}
+async function savePay(mid,sid,val,prev){
+  const s=student(sid);await setPay(mid,sid,val);
+  pushUndo("fin",{label:s?s.n:"دفع",mid:mid,sid:sid,prev:prev?clone(prev):null});
+}
+function openReceipt(mid,sid,fresh){openSheetRaw({type:"receipt",mid:mid,sid:sid,fresh:!!fresh,at:Date.now(),fin:true})}
+function payAmount(mid,sid){const s=student(sid),pg=finMonths().find(m=>m.id===mid),p=payOf(mid,sid);if(!s||!pg)return;
+  openAmount({title:s.n,sub:"إجمالي المدفوع — "+pageLabel(pg.n),val:p?String(p.a||""):"",fee:pageFee(pg,s),kind:"pay",mid:mid,sid:sid})}
 async function tapPay(mid,sid){
-  const s=student(sid);if(!s)return;const f=feeOf(s),p=payOf(mid,sid),st=payState(p,f);
-  if(S.fin.mode==="amt"){openAmount({title:s.n,sub:"المبلغ المدفوع — "+monthName(mid),val:p?String(p.a||""):"",fee:f,kind:"pay",mid:mid,sid:sid});return}
-  const next=st==="paid"?null:{a:f,p:1,d:todayStr()};
-  const prev=p?clone(p):null;
-  await setPay(mid,sid,next);
-  pushUndo("fin",{label:s.n,mid:mid,sid:sid,prev:prev});
+  const s=student(sid),pg=finMonths().find(m=>m.id===mid);if(!s||!pg||S.paying)return;
+  if(payOf(mid,sid)){openReceipt(mid,sid);return}
+  if(S.fin.mode==="amt"){payAmount(mid,sid);return}
+  S.paying=true;
+  try{await savePay(mid,sid,await payRec(pageFee(pg,s),null),null)}finally{S.paying=false}
+  if(isPhone())haptic();
+  openReceipt(mid,sid,true);
+}
+function findCode(c){
+  const out=[];finMonths().forEach(m=>{const e=(view("fp-"+m.id)||{}).e||{};Object.keys(e).forEach(sid=>{const p=payOf(m.id,sid);if(p&&p.c===c)out.push({m:m,s:student(sid),p:p})})});
+  return out.filter(x=>x.s);
+}
+function vcodeRes(v){
+  if(v.length<4)return '<div class="sub">اكتب الكود اللي مع الطالب.</div>';
+  const r=findCode(v);
+  if(!r.length)return '<div class="vres no"><b>مفيش دفع متسجل بالكود ده</b></div>';
+  return r.map(x=>{const g=(core().groups||{})[x.s.g];return '<button type="button" class="vres ok" data-act="receipt" data-mid="'+x.m.id+'" data-id="'+x.s.id+'"><b>✓ '+esc(x.s.n)+'</b><span>'+esc(g?g.n:"")+' — '+esc(pageLabel(x.m.n))+(x.p.a?' — '+money(x.p.a):'')+'</span><span>'+payWhen(x.p)+'</span></button>'}).join("");
 }
 function monthName(mid){const m=finMonths().find(x=>x.id===mid);return m?m.n:""}
 
@@ -1181,10 +1267,7 @@ function newPP(purpose,extra){
   pp.len=purpose==="recover"?12:4;return pp;
 }
 function ppText(pp){
-  const t={unlock:["افتح الحسابات","اكتب رمز الحسابات"],setup:pp.step===1?["رمز جديد","اختار ٤ أرقام سهل تفتكرها"]:["أكّد الرمز","اكتب نفس الأرقام تاني"],
-    change:pp.step===1?["تغيير الرمز","اكتب الرمز الجديد"]:["أكّد الرمز الجديد","اكتب نفس الأرقام تاني"],
-    recover:["كود الاسترجاع","اكتب الـ١٢ رقم اللي كتبتهم وقت إنشاء الرمز"]};
-  return t[pp.purpose]||["",""];
+  return pp.purpose==="recover"?["كود الاسترجاع","اكتب الـ١٢ رقم اللي كتبتهم وقت إنشاء الرمز"]:["اكتب الرمز القديم مرة أخيرة","الحسابات القديمة متقفلة بيه. بعدها هتفتح على طول من غير رمز."];
 }
 function ppHtml(pp){
   const t=ppText(pp),f=pinFails();let lockedFor=f.until&&f.until>Date.now()?Math.ceil((f.until-Date.now())/1000):0;
@@ -1195,7 +1278,7 @@ function ppHtml(pp){
     '<div class="pperr" id="pperr">'+(pp.busy?'<span style="color:var(--muted)">بيتحقق…</span>':lockedFor?"محاولات كتير غلط. استنى "+ar(lockedFor)+" ثانية":esc(pp.err))+'</div>'+
     '<div class="keys">'+o.slice(0,9).map(k).join("")+'<button type="button" class="key fn" data-act="pp" data-k="clr">مسح</button>'+k(o[9])+'<button type="button" class="key fn" data-act="pp" data-k="del" aria-label="حذف رقم">'+I.back+'</button></div>'+
     (pp.purpose==="unlock"?'<button type="button" class="btn ghost sm" data-act="pprecover">نسيت الرمز؟</button>':'')+
-    (pp.purpose==="unlock"&&!pp.inSheet||pp.forced?'':'<button type="button" class="btn ghost sm" data-act="ppcancel">'+(pp.purpose==="recover"?"رجوع":"إلغاء")+'</button>');
+    (pp.purpose==="unlock"&&!pp.inSheet?'':'<button type="button" class="btn ghost sm" data-act="ppcancel">'+(pp.purpose==="recover"?"رجوع":"إلغاء")+'</button>');
 }
 function pinFails(){return LS.get("k2:pinfail")||{n:0,until:0}}
 function renderPP(){
@@ -1215,34 +1298,18 @@ async function ppKey(k){
     pp.busy=false;
     if(!ok){const n=f.n+1;LS.set("k2:pinfail",{n:n,until:n>=5?Date.now()+30000*Math.pow(2,Math.min(6,n-5)):0});pp.val="";pp.err=pp.purpose==="recover"?"الكود ده مش صحيح":"الرمز غلط";renderPP();const d=$("#ppdots");if(d){d.classList.remove("shake");void d.offsetWidth;d.classList.add("shake")}return}
     LS.set("k2:pinfail",{n:0,until:0});
-    if(pp.purpose==="recover"){S.pp=newPP("change",{forced:true,inSheet:pp.inSheet,relock:pp.then==="change"});renderPP();toast("اتفتح بكود الاسترجاع. اختار رمز جديد.");return}
-    afterUnlock(pp);return;
+    await afterUnlock(pp);
   }
-  if(pp.step===1){pp.first=v;pp.val="";pp.step=2;renderPP();return}
-  if(v!==pp.first){pp.step=1;pp.first="";pp.val="";pp.err="الرقمين مش زي بعض، ابدأ تاني";renderPP();return}
-  pp.busy=true;renderPP();
-  if(pp.purpose==="setup"){
-    const r=await setupPin(v);
-    if(r.exists){S.pp=newPP("unlock");pp.busy=false;toast("فيه رمز اتعمل من جهاز تاني، افتح بيه");mountView();return}
-    S.pp=null;afterUnlock(pp);showRecovery(r.code);return;
-  }
-  if(pp.purpose==="change"){
-    await changePin(v);S.pp=null;if(pp.inSheet)closeSheet();
-    toast("الرمز اتغيّر على كل أجهزتك");
-    if(pp.relock){lockFin();updateAll();return}
-    if(!pp.inSheet){afterUnlock(null);return}
-    updateAll();return}
 }
 async function afterUnlock(pp){
-  bumpIdle();
   const back=pp&&pp.then==="card"?pp.sid:null;
-  if(pp&&pp.then==="change"){S.pp=newPP("change",{inSheet:true,relock:true});openSheetRaw({type:"pp",fin:true});return}
+  write("keys",{pk:b64(F.raw)});   // from now on finance opens without a PIN
   if(pp&&pp.inSheet)closeSheet();
-  S.pp=null;syncWanted();
-  await Promise.all(["fin"].concat(finMonths().map(m=>"fp-"+m.id)).map(n=>decryptDoc(n).catch(()=>{})));
+  S.pp=null;await finLoaded();
   if(Sync.legacy&&!finV().lg)await migrateLegacyFinance();
   else if(finV().lg&&!finV().sc&&Sync.legacy)scrubLegacyLater();
   if(S.screen==="fin")mountView();else updateAll();
+  toast("اتفتحت الحسابات، ومش هتطلب رمز تاني");
   if(back&&student(back)){openSheetRaw({type:"scard",id:back,live:true});loadHistory()}
 }
 
@@ -1267,19 +1334,14 @@ UPDATE.set=()=>{
       'التطبيق شغال من غير حساب، فالبيانات على الجهاز ده بس. لو مسحت بيانات المتصفح هتضيع. سجّل دخول بحسابك في Claude وافتح نفس الرابط عشان المزامنة تشتغل، والبيانات اللي هنا هتتنقل للسحابة لوحدها.')+'</div>'+
     (Sync.outbox.length?'<div class="note">تعديلات مستنية تتبعت: <b>'+ar(Sync.outbox.length)+'</b></div>':'')+
   '</section>')+
-  '<section class="panel"><h3>أمان الحسابات</h3>'+
-    '<div class="line"><div class="txt"><b>رمز الحسابات</b><span class="sub">'+(hasPin()?"متفعّل — المبالغ متشفّرة":"لسه متعملش")+'</span></div>'+(hasPin()?'<button type="button" class="btn sm" data-act="pinchange">تغيير الرمز</button>':'<button type="button" class="btn sm primary" data-act="gofin">إنشاء رمز</button>')+'</div>'+
-    '<div class="line"><div class="txt"><b>قفل تلقائي لما أسيب شاشة الحسابات</b><span class="sub">بيتقفل كمان بعد ٣ دقايق من غير لمس.</span></div>'+sw("lockleave",DEV.lockOnLeave)+'</div>'+
-    '<div class="line"><div class="txt"><b>لخبطة أماكن الأرقام في لوحة الرمز</b><span class="sub">عشان اللي واقف قدام السبورة ميعرفش الرمز من مكان صباعك.</span></div>'+sw("shuffle",DEV.shuffle)+'</div>'+
-    '<div class="note">المبالغ بتتشفّر AES-256 بمفتاح مرتبط بالرمز قبل ما تتحفظ'+(NATIVE?'':' أو تخرج من الجهاز')+'. لو نسيت الرمز، افتح بـ«كود الاسترجاع» اللي ظهر لك وقت الإنشاء. من غير الاتنين محدش يقدر يفتحها، ولا حتى أنا.</div>'+
-  '</section>'+
   '<section class="panel"><h3>شكل العرض (على الجهاز ده)</h3>'+
     '<div class="line"><div class="txt"><b>حجم الكروت والخط</b></div>'+sgrp("size",[["s","أصغر"],["m","عادي"],["l","أكبر"]],DEV.size)+'</div>'+
     '<div class="line"><div class="txt"><b>الألوان</b></div>'+sgrp("theme",[["light","فاتح"],["dark","غامق"],["auto","تلقائي"]],DEV.theme)+'</div>'+
     '<div class="line"><div class="txt"><b>عدد مرات الغياب على كارت الطالب</b><span class="sub">بيظهر على كل أجهزتك.</span></div>'+sw("showabs",showAbs)+'</div>'+
+    '<div class="line"><div class="txt"><b>تنبيه الغياب يظهر بعد</b><span class="sub">عدد الحصص اللي غابها الطالب ورا بعض.</span></div>'+sgrp("alertn",[[1,"حصة"],[2,"حصتين"],[3,"٣ حصص"]],alertN())+'</div>'+
   '</section>'+
   '<section class="panel"><h3>نسخة احتياطية</h3>'+
-    '<div class="note">ملف واحد فيه الطلاب والمجموعات وكل الحضور، والحسابات بشكلها المتشفّر (محتاجة نفس الرمز). الاسترجاع بيدمج النسخة مع بياناتك الحالية ومش بيمسح حاجة.</div>'+
+    '<div class="note">ملف واحد فيه الطلاب والمجموعات وكل الحضور والحسابات وأكواد الدفع. الاسترجاع بيدمج النسخة مع بياناتك الحالية ومش بيمسح حاجة.</div>'+
     '<div class="acts" style="display:flex;gap:.6rem;flex-wrap:wrap"><button type="button" class="btn primary" data-act="export">تنزيل نسخة احتياطية</button>'+
     '<label class="btn" style="position:relative">استرجاع من ملف<input type="file" id="impfile" accept=".json,application/json" style="position:absolute;inset:0;opacity:0;width:100%"></label></div>'+
   '</section>';
@@ -1316,22 +1378,46 @@ function renderSheet(){
   }
   else if(s.type==="fmonths"){
     const g=curGroup();if(!g||!F.key){closeSheet();return}
-    const list=roster(g.id),months=finMonths().slice().reverse(),gf=gFee(g.id);
-    h='<h2>الشهر — '+esc(g.n)+'</h2><div class="glist">'+months.map(m=>{const o=finCounts(list,m.id);
-      return '<button type="button" class="gchip" data-act="fmonth2" data-id="'+m.id+'" aria-pressed="'+(m.id===S.fin.mid)+'"><span>'+esc(m.n)+'</span><span class="sub" style="color:inherit;opacity:.75">دفعوا '+ar(o.paid)+' من '+ar(o.total)+'</span></button>'}).join("")+'</div>'+
-      '<div class="acts"><button type="button" class="btn primary" data-act="newmonth">'+I.plus+'شهر جديد</button>'+
-      (S.fin.mid?'<button type="button" class="btn" data-act="month" data-id="'+S.fin.mid+'">'+I.edit+'تعديل اسم الشهر</button>':'')+
+    const list=roster(g.id),months=pagesOf(g.id).reverse(),gf=gFee(g.id);
+    h='<h2>صفحات '+esc(g.n)+'</h2><div class="glist">'+months.map(m=>{const o=finCounts(list,m);
+      return '<button type="button" class="gchip" data-act="fmonth2" data-id="'+m.id+'" aria-pressed="'+(m.id===S.fin.mid)+'"><span>'+esc(pageLabel(m.n))+'</span><span class="sub" style="color:inherit;opacity:.75">دفعوا '+ar(o.paid)+' من '+ar(o.total)+'</span></button>'}).join("")+'</div>'+
+      '<div class="acts"><button type="button" class="btn primary" data-act="newmonth">'+I.plus+'صفحة جديدة</button>'+
+      (S.fin.mid?'<button type="button" class="btn" data-act="month" data-id="'+S.fin.mid+'">'+I.edit+'تعديل الصفحة المفتوحة</button>':'')+
       '<button type="button" class="btn" data-act="gfee">اشتراك المجموعة: <b>'+(gf?money(gf):"مش محدد")+'</b></button>'+
       '<button type="button" class="btn" data-act="close">إغلاق</button></div>';
+  }
+  else if(s.type==="receipt"){
+    const st=student(s.sid),p=payOf(s.mid,s.sid),pg=finMonths().find(m=>m.id===s.mid);if(!st||!p||!pg){closeSheet();return}
+    const g=(core().groups||{})[st.g],f=pageFee(pg,st),pt=payState(p,f)==="part";
+    h='<div><h2>'+(s.fresh?'✓ اتسجل دفع ':'')+esc(st.n)+'</h2><div class="sub" style="margin-top:.3rem">'+esc(g?g.n:"")+' — '+esc(pageLabel(pg.n))+'</div></div>'+
+      (p.c?'<div class="rcode"><span>كود الدفع</span><b id="rcode">'+ar(p.c)+'</b><span>ملّيه للطالب يكتبه عنده</span></div>':'<div class="note">الدفع ده متسجل قبل ما الأكواد تتضاف.</div><button type="button" class="btn" data-act="mkcode">'+I.key+'اعمل له كود</button>')+
+      '<div class="rinfo">'+(p.a?'<div><span>المبلغ</span><b>'+money(p.a)+(pt?' من '+money(f):'')+'</b></div>':'')+
+      (p.l?p.l.map(x=>'<div><span>'+money(x.a)+'</span><b>'+payWhen(x)+'</b></div>').join(""):'<div><span>وقت الدفع</span><b>'+payWhen(p)+(p.t?'':' <small>(الساعة مش متسجلة)</small>')+'</b></div>')+'</div>'+
+      '<div class="acts"><button type="button" class="btn primary fill" data-act="close">تمام</button><button type="button" class="btn" data-act="payedit">'+I.edit+(pt?'كمّل المبلغ':'تعديل المبلغ')+'</button><button type="button" class="btn danger" data-act="unpay">إلغاء الدفع</button></div>';
+  }
+  else if(s.type==="vcode"){
+    const k=d=>'<button type="button" class="key" data-act="vk" data-k="'+d+'">'+ar(d)+'</button>';
+    h='<h2>تأكد من كود الدفع</h2><div class="amount" id="vcv" style="letter-spacing:.2em;direction:ltr">'+(ar(s.val)||'<span class="sub">····</span>')+'</div><div id="vcr">'+vcodeRes(s.val)+'</div>'+
+      '<div class="keys">'+[1,2,3,4,5,6,7,8,9].map(k).join("")+'<button type="button" class="key fn" data-act="vk" data-k="clr">مسح</button>'+k(0)+'<button type="button" class="key fn" data-act="vk" data-k="del" aria-label="حذف رقم">'+I.back+'</button></div>'+
+      '<div class="acts"><button type="button" class="btn" data-act="close">إغلاق</button></div>';
+  }
+  else if(s.type==="alerts"){
+    const g=curGroup(),gs=s.all?groupsList():g?[g]:[];let n=0;
+    const body=gs.map(x=>{const l=alertList(x.id);n+=l.length;if(!l.length)return "";
+      return (s.all?'<h3 class="alg">'+esc(x.n)+'</h3>':'')+'<div class="sres alr">'+l.map(o=>'<button type="button" data-act="scard" data-id="'+o.s.id+'"><span>'+esc(o.s.n)+'</span><small class="hot">'+inRow(o.n)+(o.n>1?'<br>من '+shortDate(o.from):'')+'</small></button>').join("")+'</div>'}).join("");
+    h='<h2>تنبيه الغياب</h2><div class="sub">الطلاب اللي '+alertRule()+'. اضغط على الاسم تشوف سجله.</div>'+
+      '<div class="seg" role="group"><button type="button" data-act="alall" data-v="0" aria-pressed="'+!s.all+'">'+esc(g?g.n:"")+'</button><button type="button" data-act="alall" data-v="1" aria-pressed="'+!!s.all+'">كل المجموعات</button></div>'+
+      '<div class="alscroll">'+(body||'<div class="sub">مفيش غياب متكرر 👏</div>')+'</div>'+
+      '<div class="acts">'+(n?'<button type="button" class="btn" data-act="copyalerts">'+I.copy+'نسخ الأسماء</button>':'')+'<button type="button" class="btn primary" data-act="close">تمام</button></div>';
   }
   else if(s.type==="finish"){
     const g=curGroup();if(!g){closeSheet();return}
     const list=roster(g.id),dm=dayMap(g.id,S.date),abs=list.filter(x=>dm[x.id]!==1),pr=list.length-abs.length,pct=list.length?Math.round(pr/list.length*100):0;
-    const sy=$("#sync"),saved=!Sync.outbox.length;
+    const sy=$("#sync"),saved=!Sync.outbox.length,sk=streaks(g.id,S.date,true);
     h='<div class="finish" style="display:flex;flex-direction:column;gap:.9rem"><h2>'+esc(g.n)+' — '+esc(fullDate(S.date))+'</h2>'+
       '<div class="big3"><div><span class="sub">حاضر</span><b style="color:var(--ok-text)">'+ar(pr)+'</b></div><div><span class="sub">غائب</span><b style="color:var(--bad-text)">'+ar(abs.length)+'</b></div><div><span class="sub">النسبة</span><b>'+ar(pct)+'٪</b></div></div>'+
       '<div class="'+(sy?sy.className:"sync")+'" style="font-size:.92rem;white-space:normal;align-items:flex-start"><i style="margin-top:.4rem"></i><span>'+(saved?"الكشف محفوظ ✓ تلقائيًا، مش محتاج تضغط حفظ":"بيحفظ…")+'</span></div>'+
-      (abs.length?'<div class="sub">الغائبين:</div><div class="names">'+abs.map(x=>'<span>'+esc(x.n)+'</span>').join("")+'</div>':'<div class="sub">مفيش غياب النهارده 👏</div>')+
+      (abs.length?'<div class="sub">الغائبين:</div><div class="names">'+abs.map(x=>{const k=sk[x.id]&&sk[x.id].n;return '<span'+(k>1&&k>=alertN()?' class="hot"':'')+'>'+esc(x.n)+(k>1&&k>=alertN()?' — '+inRow(k):'')+'</span>'}).join("")+'</div>':'<div class="sub">مفيش غياب النهارده 👏</div>')+
       '<div class="acts">'+(abs.length?'<button type="button" class="btn primary" data-act="finishreview">'+I.absent+'مراجعة الغائبين</button><button type="button" class="btn" data-act="copyabs">'+I.copy+'نسخ الأسماء</button>':'')+'<button type="button" class="btn" data-act="close">تم</button></div></div>';
   }
   else if(s.type==="group"){
@@ -1359,16 +1445,18 @@ function renderSheet(){
       '<div class="keys">'+o.slice(0,9).map(k).join("")+'<button type="button" class="key fn" data-act="amtk" data-k="clr">مسح</button>'+k(0)+'<button type="button" class="key fn" data-act="amtk" data-k="del" aria-label="حذف رقم">'+I.back+'</button></div>'+
       '<div class="acts"><button type="button" class="btn primary" data-act="amtsave">حفظ</button>'+(s.kind==="pay"&&payOf(s.mid,s.sid)?'<button type="button" class="btn danger" data-act="amtnone">لم يدفع</button>':'')+'<button type="button" class="btn" data-act="close">إلغاء</button></div>';
   }else if(s.type==="monthnew"){
-    wide=true;h='<h2>شهر جديد</h2><div class="quick" style="justify-content:flex-start">'+monthQuick()+'</div><form data-form="monthname"><div class="field"><label for="mName">أو اكتب اسم</label><input id="mName" name="n" maxlength="30" placeholder="مثال: ترم أول"></div><div class="acts" style="margin-top:1rem"><button class="btn primary" type="submit">إضافة</button><button type="button" class="btn" data-act="close">إلغاء</button></div></form>';
+    wide=true;const g=curGroup(),all=!!s.all;
+    h='<h2>صفحة جديدة</h2><div class="sub">كل شهر أو حاجة تضيفها بتبقى في صفحة لوحدها.</div><h3 class="alg">شهر</h3><div class="quick" style="justify-content:flex-start">'+monthQuick()+'</div>'+
+      '<h3 class="alg">حاجة تانية: مذكرة، ملزمة، مراجعة…</h3><form data-form="monthname"><div class="two"><div class="field"><label for="mName">الاسم</label><input id="mName" name="n" maxlength="30" required placeholder="مثال: المذكرة"></div><div class="field"><label for="mFee">السعر (جنيه)</label><input id="mFee" name="f" inputmode="numeric" maxlength="7" autocomplete="off" placeholder="٠"></div></div>'+
+      '<div class="seg" role="group" style="margin-top:.8rem"><button type="button" data-act="pgall" data-v="0" aria-pressed="'+!all+'">'+esc(g?g.n:"")+' بس</button><button type="button" data-act="pgall" data-v="1" aria-pressed="'+all+'">كل المجموعات</button></div>'+
+      '<div class="acts" style="margin-top:1rem"><button class="btn primary" type="submit">إضافة</button><button type="button" class="btn" data-act="close">إلغاء</button></div></form>';
   }else if(s.type==="monthedit"){
     const m=finMonths().find(x=>x.id===s.id);if(!m){closeSheet();return}
-    h='<h2>'+esc(m.n)+'</h2><form data-form="monthrename" data-id="'+m.id+'"><div class="field"><label for="mrName">اسم الشهر</label><input id="mrName" name="n" maxlength="30" required value="'+esc(m.n)+'"></div><div class="acts" style="margin-top:1rem"><button class="btn primary" type="submit">حفظ</button><button type="button" class="btn" data-act="close">إلغاء</button><button type="button" class="btn danger" data-act="delmonth" data-id="'+m.id+'">حذف الشهر</button></div></form>';
+    h='<h2>'+esc(m.n)+'</h2><form data-form="monthrename" data-id="'+m.id+'"><div class="field"><label for="mrName">اسم الصفحة</label><input id="mrName" name="n" maxlength="30" required value="'+esc(m.n)+'"></div>'+(m.k==="i"?'<div class="field" style="margin-top:.8rem"><label for="mrFee">السعر (جنيه)</label><input id="mrFee" name="f" inputmode="numeric" maxlength="7" autocomplete="off" value="'+(m.f?ar(m.f):"")+'"></div>':'')+'<div class="acts" style="margin-top:1rem"><button class="btn primary" type="submit">حفظ</button><button type="button" class="btn" data-act="close">إلغاء</button><button type="button" class="btn danger" data-act="delmonth" data-id="'+m.id+'">حذف الصفحة</button></div></form>';
   }else if(s.type==="confirm"){
     h='<h2>'+esc(s.title)+'</h2><div class="sub">'+esc(s.msg)+'</div><div class="acts"><button type="button" class="btn danger fill" data-act="confirmyes">'+esc(s.yes)+'</button><button type="button" class="btn" data-act="close">إلغاء</button></div>';
   }else if(s.type==="text"){
     h='<h2>'+esc(s.title||"انسخ النص")+'</h2><div class="field"><label for="copyBox">النسخ التلقائي مش متاح هنا. علّم على النص وانسخه.</label><textarea id="copyBox" readonly>'+esc(s.text)+'</textarea></div><div class="acts"><button type="button" class="btn" data-act="close">تمام</button></div>';
-  }else if(s.type==="recovery"){
-    h='<h2>كود الاسترجاع</h2><div class="sub">اكتبه في ورقة واحفظها بعيد عن السبورة. لو نسيت الرمز، الكود ده هو الطريقة الوحيدة لفتح الحسابات. مش هيظهر تاني.</div><div class="code">'+ar(s.code.replace(/(\d{4})(?=\d)/g,"$1 "))+'</div><div class="acts"><button type="button" class="btn primary" data-act="close">كتبته</button></div>';
   }else if(s.type==="import"){
     h='<h2>استرجاع النسخة؟</h2><div class="sub">'+esc(s.summary)+'</div><div class="note">هتتدمج مع بياناتك الحالية. اللي موجود ومش في النسخة هيفضل زي ما هو.</div><div class="acts"><button type="button" class="btn primary" data-act="importyes">استرجاع</button><button type="button" class="btn" data-act="close">إلغاء</button></div>';
   }else if(s.type==="syncinfo"){
@@ -1458,15 +1546,14 @@ function cardAtt(st,s){
   return h+'<div class="sub">أيام الغياب (الأحدث الأول):</div><div class="absd">'+abs.map(r=>'<span>'+esc(fmtWd.format(parseD(r.date)))+' '+shortDate(r.date)+'</span>').join("")+'</div>';
 }
 function cardPay(st){
-  if(!hasPin())return '<div class="sub">الحسابات لسه متعملهاش رمز.</div>';
-  if(!F.key)return '<div class="sub">الدفع مش بيظهر غير بعد فتح الحسابات بالرمز.</div><div class="acts"><button type="button" class="btn" data-act="cardunlock" data-id="'+st.id+'">'+I.lock+'افتح الحسابات</button></div>';
-  const months=finMonths();if(!months.length)return '<div class="sub">لسه مفيش شهور في الحسابات.</div>';
-  const f=feeOf(st);
-  return '<div class="paym">'+months.slice().reverse().map(m=>{const p=payOf(m.id,st.id),k=payState(p,f);
-    return '<div class="'+(k==="paid"?"ok":k==="part"?"pt":"no")+'"><b>'+esc(m.n)+'</b><span>'+(k==="paid"?"✓ دفع"+(p.a?" "+money(p.a):""):k==="part"?"دفع جزء: "+money(p.a)+" من "+money(f):"لم يدفع"+(f?" — "+money(f):""))+'</span></div>'}).join("")+'</div>';
+  if(!F.key&&!needOldPin()){openFin();return '<div class="sub">بيحمّل…</div>'}
+  if(!F.key)return '<div class="sub">الحسابات القديمة محتاجة الرمز القديم مرة أخيرة.</div><div class="acts"><button type="button" class="btn" data-act="cardunlock" data-id="'+st.id+'">'+I.lock+'افتح الحسابات</button></div>';
+  const months=pagesOf(st.g);if(!months.length)return '<div class="sub">لسه مفيش شهور في الحسابات.</div>';
+  return '<div class="paym">'+months.slice().reverse().map(m=>{const f=pageFee(m,st),p=payOf(m.id,st.id),k=payState(p,f);
+    return '<div class="'+(k==="paid"?"ok":k==="part"?"pt":"no")+'"><b>'+esc(pageLabel(m.n))+'</b><span>'+(k==="paid"?"✓ دفع"+(p.a?" "+money(p.a):""):k==="part"?"دفع جزء: "+money(p.a)+" من "+money(f):"لم يدفع"+(f?" — "+money(f):""))+(p?'<small>'+payWhen(p)+(p.c?' · كود <b>'+ar(p.c)+'</b>':'')+'</small>':'')+'</span></div>'}).join("")+'</div>';
 }
 function openAmount(o){openSheetRaw(Object.assign({type:"amount",fin:true},o))}
-function showRecovery(code){openSheetRaw({type:"recovery",code:code,fin:true})}
+
 
 /* toast */
 let toastT=null;
@@ -1498,9 +1585,9 @@ async function doUndo(){
 document.addEventListener("click",async ev=>{
   const el=ev.target.closest("[data-act]");if(!el)return;
   const a=el.dataset.act,id=el.dataset.id;
-  if((a==="tog"||a==="allpresent"||a==="clearday"||a==="undo"||a==="absonly"||a==="finish")&&S.screen==="att"&&checkDay())return;
+  if((a==="tog"||a==="clearday"||a==="undo"||a==="absonly"||a==="finish")&&S.screen==="att"&&checkDay())return;
   switch(a){
-    case "ovclose":if(ev.target===el&&!(S.sheet&&S.sheet.type==="recovery"))closeSheet();return;
+    case "ovclose":if(ev.target===el&&!(S.sheet&&S.sheet.type==="receipt"))closeSheet();return;
     case "close":closeSheet();return;
     case "screen":setScreen(el.dataset.s);return;
     case "group":S.gid=id;S.q="";S.absOnly=null;LS.set("k2:ui",{gid:id});syncWanted();$("#view").scrollTop=0;if(S.screen==="fin"&&F.key)S.fin.filter="all";updateAll();return;
@@ -1509,12 +1596,6 @@ document.addEventListener("click",async ev=>{
       if(isPhone()&&S.lastTog&&S.lastTog.id===id&&now-S.lastTog.t<400)return;
       S.lastTog={id:id,t:now};
       toggleStudent(id);}if(S.search&&S.q){S.q="";const q=$("#q");if(q){q.value="";q.focus()}}scheduleRender();return;
-    case "allpresent":{
-      const g=curGroup();if(!g)return;const list=roster(g.id),dm=dayMap(g.id,S.date),dd=S.date.slice(8),p={},inv={};
-      list.forEach(s=>{if(dm[s.id]!==1){p[s.id]=1;inv[s.id]=0}});
-      if(!Object.keys(p).length){toast("كل المجموعة متسجلة حاضر");return}
-      const n=attName(g.id,S.date);write(n,{d:{[dd]:p}});pushUndo("att",{label:"كله حاضر",n:n,p:{d:{[dd]:inv}},date:S.date,gid:g.id});
-      toast("اتسجل الكل حاضر. دوس على الغايب عشان ترجّعه.");return}
     case "clearday":{
       const g=curGroup();if(!g)return;const dm=dayMap(g.id,S.date),dd=S.date.slice(8),p={},inv={};
       Object.keys(dm).forEach(k=>{if(dm[k]===1){p[k]=0;inv[k]=1}});
@@ -1532,6 +1613,11 @@ document.addEventListener("click",async ev=>{
     case "absall":S.absOnly=null;updateAll();return;
     case "finish":openSheetRaw({type:"finish",live:true});return;
     case "finishreview":{closeSheet();const g=curGroup();if(!g)return;const dm=dayMap(g.id,S.date);S.absOnly=new Set(roster(g.id).filter(s=>dm[s.id]!==1).map(s=>s.id));if(!S.absOnly.size)S.absOnly=null;$("#view").scrollTop=0;updateAll();return}
+    case "alerts":{const g=curGroup();if(!g)return;(S.seenAl=S.seenAl||{})[g.id+S.date+alertList(g.id).length]=1;openSheetRaw({type:"alerts",live:true});updateAll();loadAtt();return}
+    case "alall":if(S.sheet){S.sheet.all=el.dataset.v==="1";renderSheet()}return;
+    case "copyalerts":{const gs=S.sheet&&S.sheet.all?groupsList():[curGroup()];
+      copyText("غياب متكرر:\n"+gs.map(g=>{const l=alertList(g.id);return l.length?g.n+":\n"+l.map((o,i)=>ar(i+1)+". "+o.s.n+" — "+inRow(o.n)).join("\n"):""}).filter(Boolean).join("\n\n"));return}
+    case "alertn":write("core",{set:{alertN:Number(el.dataset.v)}});return;
     case "pickgroup":openSheetRaw({type:"groups"});return;
     case "gsearch":{const q=S.sheet&&S.sheet.type==="scard"?(S.lastQ||""):"";openSheetRaw({type:"gsearch",q:q});const i=$("#gq");if(i){i.focus();try{i.setSelectionRange(q.length,q.length)}catch(e){}}return}
     case "scard":{const from=!!(S.sheet&&S.sheet.type==="gsearch");if(from)S.lastQ=S.sheet.q||"";openSheetRaw({type:"scard",id:id,live:true,from:from});loadHistory();return}
@@ -1560,20 +1646,26 @@ document.addEventListener("click",async ev=>{
     case "hmode":{const s=S.sheet;s.hmode=el.dataset.v;const h=$("#hist");const st=student(s.id);if(h&&st)h.innerHTML=histHtml(st,s);return}
     case "delstu":{const st=student(id);if(!st)return;write("core",{students:{[id]:{x:Date.now()}}});closeSheet();toast("اتحذف "+st.n,()=>{write("core",{students:{[id]:{x:0}}})});return}
     case "restore":write("core",{students:{[id]:{x:0}}});toast("رجع للمجموعة");return;
-    case "pinsetup":S.pp=newPP("setup");updateAll();return;
     case "pp":ppKey(el.dataset.k);return;
-    case "pprecover":S.pp=newPP("recover",{inSheet:S.pp&&S.pp.inSheet});renderPP();return;
+    case "pprecover":S.pp=newPP("recover",{inSheet:S.pp&&S.pp.inSheet,then:S.pp&&S.pp.then,sid:S.pp&&S.pp.sid});renderPP();return;
     case "ppcancel":{const pp=S.pp,wasSheet=pp&&pp.inSheet;
       if(pp&&pp.purpose==="recover"){S.pp=newPP("unlock",{inSheet:wasSheet,then:pp.then,sid:pp.sid});renderPP();return}
       S.pp=null;if(wasSheet){if(pp&&pp.then==="card"&&student(pp.sid)){openSheetRaw({type:"scard",id:pp.sid,live:true});loadHistory()}else closeSheet()}else updateAll();return}
-    case "lock":lockFin();mountView();toast("الحسابات اتقفلت");return;
     case "month":{if(S.fin.mid===id){openSheetRaw({type:"monthedit",id:id,fin:true})}else{S.fin.mid=id;updateAll()}return}
     case "newmonth":openSheetRaw({type:"monthnew",fin:true});return;
     case "addmonth":await addMonth(el.dataset.n);closeSheet();updateAll();return;
-    case "delmonth":{const mid=id;openSheetRaw({type:"confirm",title:"حذف الشهر ده؟",msg:"العمود هيختفي. المدفوعات المسجلة فيه بتفضل محفوظة متشفّرة.",yes:"احذف",fin:true,fn:async()=>{const m=finMonths().find(x=>x.id===mid);if(m){await setFin("mo",mid,{n:m.n,o:m.o,x:Date.now()});S.fin.mid=null;updateAll()}}});return}
+    case "delmonth":{const mid=id;openSheetRaw({type:"confirm",title:"حذف الصفحة دي؟",msg:"الصفحة وأكواد الدفع اللي فيها هتختفي من القوائم.",yes:"احذف",fin:true,fn:async()=>{const m=finMonths().find(x=>x.id===mid);if(m){const q=Object.assign({},m,{x:Date.now()});delete q.id;await setFin("mo",mid,q);S.fin.mid=null;updateAll();toast("اتحذفت الصفحة",async()=>{await setFin("mo",mid,Object.assign(q,{x:0}));S.fin.mid=mid;updateAll()})}}});return}
     case "fmode":S.fin.mode=el.dataset.v;updateAll();return;
     case "ffilter":S.fin.filter=el.dataset.v;updateAll();return;
     case "pay":await tapPay(el.dataset.mid,id);return;
+    case "receipt":openReceipt(el.dataset.mid,id);return;
+    case "payedit":{const s=S.sheet;if(s)payAmount(s.mid,s.sid);return}
+    case "unpay":{const s=S.sheet;if(!s)return;const st=student(s.sid),mid=s.mid,sid=s.sid,p=payOf(mid,sid);if(!st||!p)return;
+      openSheetRaw({type:"confirm",fin:true,title:"إلغاء دفع "+st.n+"؟",msg:"هيرجع «لم يدفع»"+(p.c?"، والكود "+ar(p.c)+" هيتلغي":"")+".",yes:"إلغاء الدفع",fn:async()=>{await savePay(mid,sid,null,p);toast("اتلغى الدفع",()=>doUndo())}});return}
+    case "mkcode":{const s=S.sheet;if(!s||S.paying)return;S.paying=true;try{const p=payOf(s.mid,s.sid);if(p&&!p.c)await setPay(s.mid,s.sid,Object.assign(clone(p),{c:await newCode()}))}finally{S.paying=false}renderSheet();return}
+    case "vcode":openSheetRaw({type:"vcode",val:"",fin:true});return;
+    case "vk":{const s=S.sheet;if(!s)return;const k=el.dataset.k;s.val=k==="del"?s.val.slice(0,-1):k==="clr"?"":s.val.length<6?s.val+k:s.val;$("#vcv").innerHTML=ar(s.val)||'<span class="sub">····</span>';$("#vcr").innerHTML=vcodeRes(s.val);return}
+    case "pgall":if(S.sheet){S.sheet.all=el.dataset.v==="1";$$('.sheet [data-act="pgall"]').forEach(b=>b.setAttribute("aria-pressed",String(b===el)))}return;
     case "gfee":{const g=curGroup();if(!g)return;openAmount({title:"اشتراك المجموعة الشهري",sub:g.n+" — لكل طالب مالوش اشتراك خاص",val:String(gFee(g.id)||""),kind:"gfee",gid:g.id});return}
     case "sfee":{const s=student(id);if(!s)return;const cur=sFee(id);openAmount({title:"اشتراك "+s.n,sub:"لو الطالب ده اشتراكه مختلف عن المجموعة",val:cur!=null?String(cur):"",kind:"sfee",sid:id,groupFee:gFee(s.g)});return}
     case "amtk":{const s=S.sheet;if(!s)return;const k=el.dataset.k;if(k==="del")s.val=s.val.slice(0,-1);else if(k==="clr")s.val="";else if(s.val.length<7)s.val=(s.val==="0"?"":s.val)+k;$("#amtv").innerHTML=s.val?money(Number(s.val)):'<span class="sub">٠ ج</span>';return}
@@ -1584,18 +1676,15 @@ document.addEventListener("click",async ev=>{
       const s=S.sheet;if(!s)return;const v=Math.max(0,Math.round(Number(s.val)||0));
       if(s.kind==="gfee")await setFin("gf",s.gid,v);
       else if(s.kind==="sfee"){const prev=sFee(s.sid);await setFin("sf",s.sid,v);pushUndo("fin",{kind:"sfee",label:"اشتراك خاص",sid:s.sid,prev:prev})}
-      else if(s.kind==="pay"){const prev=payOf(s.mid,s.sid);await setPay(s.mid,s.sid,v>0?{a:v,p:1,d:todayStr()}:null);pushUndo("fin",{label:"دفع",mid:s.mid,sid:s.sid,prev:prev?clone(prev):null})}
+      else if(s.kind==="pay"){
+        const prev=payOf(s.mid,s.sid);if(S.paying)return;if(prev&&prev.a===v){openReceipt(s.mid,s.sid);return}
+        S.paying=true;try{await savePay(s.mid,s.sid,v>0?await payRec(v,prev):null,prev)}finally{S.paying=false}
+        if(v>0){openReceipt(s.mid,s.sid,true);updateAll();return}
+      }
       closeSheet();updateAll();return}
     case "copylate":{const g=curGroup(),mid=S.fin.mid;if(!g||!mid)return;
-      const rows=roster(g.id).map(s=>{const f=feeOf(s),p=payOf(mid,s.id),st=payState(p,f);return st==="paid"?null:s.n+(f?" — باقي "+money(f-(p?p.a||0:0)):"")}).filter(Boolean);
-      copyText("متأخرين "+monthName(mid)+" — "+g.n+":\n"+rows.map((r,i)=>ar(i+1)+". "+r).join("\n"));return}
-    case "pinchange":
-      if(F.key){S.pp=newPP("change",{inSheet:true});openSheetRaw({type:"pp",fin:true})}
-      else{S.pp=newPP("unlock",{inSheet:true,then:"change"});openSheetRaw({type:"pp",fin:true})}
-      return;
-    case "gofin":setScreen("fin");return;
-    case "lockleave":DEV.lockOnLeave=!DEV.lockOnLeave;saveDev();updateAll();return;
-    case "shuffle":DEV.shuffle=!DEV.shuffle;saveDev();updateAll();return;
+      const rows=roster(g.id).map(s=>{const f=pageFee(curPage(),s),p=payOf(mid,s.id),st=payState(p,f);return st==="paid"?null:s.n+(f?" — باقي "+money(f-(p?p.a||0:0)):"")}).filter(Boolean);
+      copyText("متأخرين "+pageLabel(monthName(mid))+" — "+g.n+":\n"+rows.map((r,i)=>ar(i+1)+". "+r).join("\n"));return}
     case "size":DEV.size=el.dataset.v;saveDev();applyTheme();updateAll();return;
     case "theme":DEV.theme=el.dataset.v;saveDev();applyTheme();updateAll();return;
     case "showabs":{const cur=(core().set||{}).showAbs!==0;write("core",{set:{showAbs:cur?0:1}});return}
@@ -1640,8 +1729,10 @@ document.addEventListener("submit",async ev=>{
     write("core",{students:{[st.id]:p}});closeSheet();
     if(moved){const g=(core().groups||{})[ng];toast("اتنقل لـ "+(g?g.n:""))}return;
   }
-  if(kind==="monthname"){const n=String(fd.get("n")||"").trim();if(!n)return;await addMonth(n);closeSheet();updateAll();return}
-  if(kind==="monthrename"){const m=finMonths().find(x=>x.id===f.dataset.id);const n=String(fd.get("n")||"").trim();if(!m||!n)return;await setFin("mo",m.id,{n:n,o:m.o,x:0});closeSheet();updateAll();return}
+  if(kind==="monthname"){const n=String(fd.get("n")||"").trim();if(!n)return;
+    const g=curGroup(),x={k:"i",f:Math.min(9999999,Number(latin(fd.get("f")||"").replace(/\D/g,""))||0)};if(g&&!(S.sheet&&S.sheet.all))x.g=g.id;
+    await addMonth(n,x);closeSheet();updateAll();return}
+  if(kind==="monthrename"){const m=finMonths().find(x=>x.id===f.dataset.id);const n=String(fd.get("n")||"").trim();if(!m||!n)return;const q=Object.assign({},m,{n:n,x:0});delete q.id;if(m.k==="i")q.f=Number(latin(fd.get("f")||"").replace(/\D/g,""))||0;await setFin("mo",m.id,q);closeSheet();updateAll();return}
 });
 
 /* ---------------- backup ---------------- */
@@ -1677,26 +1768,49 @@ function readImport(file){
     let d;try{d=JSON.parse(String(r.result))}catch(e){toast("الملف ده مش نسخة احتياطية صالحة");return}
     if(d&&d.app==="kashf"&&isObj(d.docs)){
       const c=d.docs.core||{};const ng=Object.keys(c.groups||{}).length,ns=Object.keys(c.students||{}).length,na=Object.keys(d.docs).filter(n=>n.indexOf("a-")===0).length;
-      openSheetRaw({type:"import",data:d,summary:"فيها "+ar(ng)+" مجموعة و"+ar(ns)+" طالب وسجل حضور "+ar(na)+" شهر"+(d.docs.keys?"، والحسابات متشفّرة":"")+". اتعملت "+(d.at?new Date(d.at).toLocaleDateString("ar-EG"):"")});
+      openSheetRaw({type:"import",data:d,summary:"فيها "+ar(ng)+" مجموعة و"+ar(ns)+" طالب وسجل حضور "+ar(na)+" شهر"+(d.docs.keys?"، والحسابات":"")+". اتعملت "+(d.at?new Date(d.at).toLocaleDateString("ar-EG"):"")});
     }else if(d&&Array.isArray(d.groups)&&Array.isArray(d.students)){
       openSheetRaw({type:"import",data:{app:"kashf",docs:{core:legacyToCore(d)}},summary:"ملف من النسخة القديمة فيه "+ar(d.groups.length)+" مجموعة و"+ar(d.students.length)+" طالب."});
     }else toast("الملف ده مش نسخة احتياطية صالحة");
   };
   r.readAsText(file);
 }
-function doImport(d){
-  const docs=d.docs||{};const curKeys=keysDoc();let skippedFin=false;
-  const sameKey=!curKeys||!curKeys.wp||(docs.keys&&docs.keys.wr===curKeys.wr);
+async function doImport(d){
+  const docs=d.docs||{},cur=keysDoc()||{},bk=docs.keys||{};let skippedFin=false;
+  const isFin=n=>n==="keys"||n==="fin"||n.indexOf("fp-")===0;
   Object.keys(docs).forEach(n=>{
-    const v=docs[n];if(!isObj(v))return;
+    const v=docs[n];if(!isObj(v)||isFin(n))return;
     if(n==="main"||n.indexOf("m-")===0)return;
     if(!/^[A-Za-z0-9_\-.~:@+]+$/.test(n))return;
-    if((n==="keys"||n==="fin"||n.indexOf("fp-")===0)&&!sameKey){skippedFin=true;return}
-    if(n==="keys"&&curKeys&&curKeys.wp)return;
     write(n,v);
   });
+  const finDocs=Object.keys(docs).filter(n=>n!=="keys"&&isFin(n)&&isObj(docs[n])&&/^[A-Za-z0-9_\-]+$/.test(n));
+  if(bk.wp||bk.pk){
+    const same=!!(bk.wr&&bk.wr===cur.wr)||!!(bk.pk&&bk.pk===cur.pk);
+    let mine=null;try{mine=await Sync.be.get("fin")}catch(e){}mine=merge(clone(mine)||{},view("fin")||{});
+    const have=["mo","gf","sf"].some(k=>mine[k]&&Object.keys(mine[k]).length);
+    if(same){if(!cur.pk&&bk.pk)write("keys",{pk:bk.pk});finDocs.forEach(n=>write(n,docs[n]))}
+    else if(!have){
+      // nothing recorded here yet: take the backup's finance as it is, with its own key
+      resetFin();write("keys",Object.assign({s:null,wp:null,rs:null,wr:null,pk:null},bk));finDocs.forEach(n=>write(n,docs[n]));
+    }else if(bk.pk&&await openFin())await importOtherKey(docs,bk.pk);
+    else skippedFin=finDocs.length>0;
+  }
   toast(skippedFin?"الطلاب والحضور رجعوا. الحسابات في النسخة برمز مختلف فمتدمجتش.":"النسخة اترجعت");
-  syncWanted();
+  if(!needOldPin()&&(keysDoc()||{}).pk){await openFin();await finLoaded()}
+  syncWanted();loadAtt();if(S.ready)mountView();
+}
+/* finance of a backup made on another device: read with its key, saved with ours; same-named pages are joined */
+async function importOtherKey(docs,pk){
+  const k=await crypto.subtle.importKey("raw",unb64(pk),{name:"AES-GCM"},false,["decrypt"]);
+  const rd=async c=>{try{return typeof c==="string"?JSON.parse(td.decode(await decRaw(k,c))):undefined}catch(e){return undefined}};
+  await finLoaded();const f=docs.fin||{},ids={};
+  for(const p of ["gf","sf"])for(const id of Object.keys(f[p]||{})){const v=await rd(f[p][id]);if(typeof v==="number")await setFin(p,id,v)}
+  for(const id of Object.keys(f.mo||{})){const m=await rd(f.mo[id]);if(!m||m.x)continue;
+    const mine=finMonths().find(x=>x.id===id||(x.n===m.n&&(x.g||"")===(m.g||"")));ids[id]=mine?mine.id:id;if(!mine)await setFin("mo",id,m)}
+  for(const id of Object.keys(ids)){const e=(docs["fp-"+id]||{}).e||{},p={e:{}};
+    for(const sid of Object.keys(e)){const v=await rd(e[sid]);if(v&&v.p)p.e[sid]=await encVal(v)}
+    if(Object.keys(p.e).length)write("fp-"+ids[id],p)}
 }
 
 /* =====================================================================
@@ -1772,12 +1886,12 @@ async function boot(){
     LS.keys("k2:l:").forEach(k=>{const v=LS.get(k);if(isObj(v))write(k.slice(5),v)});LS.set("k2:adopted:"+Sync.uid,1);
   }
   S.ready=true;curGroup();mountView();kick(0);
+  waitKnown("keys",3000).then(()=>{if((keysDoc()||{}).pk)openFin()});
   upgradeSnapshot();
   setInterval(()=>{if(Sync.outbox.length&&!Sync.flushing)kick(0)},20000);
 }
 /* Close the Android app: lock finance, make sure every pending save reached the device files, then exit. */
 async function exitApp(){
-  if(F.key)lockFin();
   toast("بيحفظ ويقفل…");
   if(Sync.outbox.length)await Promise.race([flush(),sleep(1500)]);
   for(let i=0;i<40&&(Durable.busy.size||Durable.pend.size);i++)await sleep(50);
@@ -1806,12 +1920,12 @@ async function upgradeSnapshot(){
     LS.set("k2:appver",ver);
   }catch(e){LS.set("k2:autobk",{error:String(e&&e.message||e),at:Date.now(),to:ver})}
 }
-window.__kashf={S:S,Sync:Sync,F:F,view:view,NATIVE:NATIVE,importData:doImport,upgradeSnapshot:upgradeSnapshot};
+window.__kashf={payOf:payOf,finMonths:finMonths,S:S,Sync:Sync,F:F,view:view,NATIVE:NATIVE,importData:doImport,upgradeSnapshot:upgradeSnapshot};
 if(NATIVE){
   const A=Plug("App");
   if(A&&A.addListener){A.addListener("resume",()=>checkDay());A.addListener("appStateChange",st=>{if(st&&st.isActive)checkDay()})}
   if(A&&A.addListener)A.addListener("backButton",()=>{
-    if(S.sheet){if(S.sheet.type!=="recovery")closeSheet();return}
+    if(S.sheet){closeSheet();return}
     if(S.search){S.search=false;S.q="";updateAll();return}
     if(S.screen!=="att"){setScreen("att");return}
     exitApp();

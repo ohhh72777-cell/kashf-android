@@ -77,7 +77,7 @@ def part_a():
     p.wait("document.querySelectorAll('.pc.paid').length===8")
     # compare the students x months rows (names, fees, every payment cell), not the whole screen:
     # the screen layout around the list may change between versions, the data must not
-    FIN = "[...document.querySelectorAll('#fwrap .mrow:not(.mhead)')].map(r=>r.innerText.replace(/\\s+/g,' ').trim()).join('\\n')"
+    FIN = "[...document.querySelectorAll('#fwrap .mrow:not(.mhead)')].map(r=>{const c=r.querySelector('.pc'),n=r.querySelector('.mname');return n.innerText.trim()+'|'+c.classList.contains('paid')+'|'+((c.innerText.match(/[٠-٩٬,]+ ج/)||[''])[0])}).join('\\n')"
     fin_before = p.ev(FIN)
     p.click('[data-act="screen"][data-s="set"]'); time.sleep(.3); p.click('[data-act="size"][data-v="l"]'); p.click('[data-act="lockleave"]'); time.sleep(2)
     before = json.loads(p.ev(STORE)); files_before = json.loads(p.ev(FILES))
@@ -92,7 +92,7 @@ def part_a():
     added = sorted(set(after) - set(before))
     ok("A: every stored item still there", not missing, missing)
     ok("A: no stored item changed by the update", not changed, changed)
-    ok("A: only the safety records were added", set(added) <= {"k2:appver", "k2:autobk"}, added)
+    ok("A: only the safety records were added", set(added) <= {"k2:appver", "k2:autobk"} | {k for k in added if k.startswith("k2:c:")}, added)
     ok("A: kill-safe copies of the data still on disk", set(files_before["DATA/kashf-store"]) <= set(files_after["DATA/kashf-store"] or []))
     ab = json.loads(after.get("k2:autobk", "{}"))
     ok("A: automatic copy made before the update was used", bool(ab.get("name")) and ab["name"] in (files_after["DATA/auto-backups"] or []) and ab["name"] in (files_after["DOCUMENTS/Kashf"] or []), ab)
@@ -100,7 +100,10 @@ def part_a():
     p.click('[data-act="screen"][data-s="att"]'); time.sleep(.5)
     ok("A: register shows the 43-group with today's marks exactly as left", p.wait("document.querySelectorAll('#agrid .card').length===42") and p.ev(ON) == on_before)
     p.click('[data-act="screen"][data-s="fin"]'); p.wait("!!document.querySelector('.key')"); p.pin("2580")
-    ok("A: same PIN opens finance, payments and totals identical", p.wait("document.querySelectorAll('.pc.paid').length===8", 30) and p.ev(FIN) == fin_before)
+    ok("A: old PIN asked one last time, payments and totals identical", p.wait("document.querySelectorAll('.pc.paid').length===8", 30) and p.ev(FIN) == fin_before)
+    time.sleep(1); adb(f"shell am force-stop {PKG}"); time.sleep(1); launch(); p = Page()
+    p.click('[data-act="screen"][data-s="fin"]')
+    ok("A: next launch opens finance with no PIN, same payments", p.wait("document.querySelectorAll('.pc.paid').length===8", 30) and p.ev("!document.querySelector('#ppcard')") and p.ev(FIN) == fin_before)
     p.click('[data-act="screen"][data-s="set"]')
     ok("A: settings kept", p.ev("document.documentElement.dataset.size") == "l")
     adb("exec-out screencap -p > " + OUT + "/upgrade_after.png")

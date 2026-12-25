@@ -176,14 +176,11 @@ def run():
     ok("airplane-mode change still there after restart", p.ev("document.querySelector('#agrid .card:nth-child(4)').classList.contains('on')"))
     adb("shell cmd connectivity airplane-mode disable")
 
-    # --- finance with PIN
+    ok("no 'all present' button", p.ev("!document.querySelector('[data-act=allpresent]')"))
+
+    # --- finance without a PIN
     p.click('[data-act="screen"][data-s="fin"]')
-    p.wait("!!document.querySelector('[data-act=pinsetup]')")
-    p.click('[data-act="pinsetup"]')
-    p.wait("!!document.querySelector('.key')")
-    p.pin("1357"); time.sleep(0.3); p.pin("1357")
-    ok("PIN created, recovery code shown", p.wait("!!document.querySelector('.sheet .code')", 20))
-    p.click('.sheet [data-act="close"]')
+    ok("finance opens with no PIN", p.wait("!!document.querySelector('[data-act=addmonth]')", 20))
     p.click('[data-act="addmonth"][data-n="نوفمبر"]')
     p.wait("!!document.querySelector('[data-act=gfee]')")
     p.click('[data-act="gfee"]')
@@ -191,28 +188,34 @@ def run():
         p.click(f'.sheet .key[data-k="{d}"]')
     p.click('[data-act="amtsave"]')
     p.wait("!!document.querySelector('.pc')")
+    time.sleep(0.5)
     p.tap(".pc")
-    ok("payment recorded with a real tap", p.wait("!!document.querySelector('.pc.paid')"))
+    ok("payment recorded with a real tap, code + time shown", p.wait("(document.querySelector('#rcode')||{textContent:''}).textContent.length===4&&document.querySelector('.rinfo').textContent.includes(':')", 20))
+    code = p.ev("document.querySelector('#rcode').textContent")
+    shot("phone_receipt")
+    p.click('.sheet [data-act="close"]')
+    ok("payment marked", p.wait("!!document.querySelector('.pc.paid')"))
     shot("phone_finance")
-    ls = p.ev("JSON.stringify(Object.assign({},localStorage))")
-    leaks = [w for w in ('"a":250', "نوفمبر", '"1357"', ":1357") if w in ls]
-    ok("no plain amounts / month names / PIN in app storage", not leaks, leaks)
 
     p = restart()
     p.click('[data-act="screen"][data-s="fin"]')
-    p.wait("!!document.querySelector('.key')")
-    ok("finance locked after restart, no amounts visible", p.ev("!document.querySelector('.pc')&&!document.querySelector('#view').textContent.includes('٢٥٠')"))
-    p.pin("2468")
-    ok("wrong PIN refused", p.wait("document.querySelector('#pperr').textContent.includes('غلط')", 20))
-    p.pin("1357")
-    ok("right PIN opens, payment intact", p.wait("!!document.querySelector('.pc.paid')", 20))
+    ok("after restart: opens with no PIN, payment intact", p.wait("!!document.querySelector('.pc.paid')", 20) and p.ev("!document.querySelector('#ppcard')"))
+    p.click(".pc.paid")
+    ok("same code after restart", p.wait("!!document.querySelector('#rcode')") and p.ev("document.querySelector('#rcode').textContent") == code, code)
+    p.click('.sheet [data-act="close"]')
+    p.click('[data-act="pickmonth"]')
+    p.wait("!!document.querySelector('.sheet [data-act=newmonth]')")
+    p.click('.sheet [data-act="newmonth"]')
+    p.wait("!!document.querySelector('.sheet [data-act=addmonth]')")
+    p.click('.sheet [data-act="addmonth"][data-n="ديسمبر"]')
+    ok("second month is a page of its own", p.wait("!document.querySelector('.pc.paid')&&document.querySelectorAll('.mrow:nth-child(2) .pc').length===1&&document.querySelector('#fwrap').textContent.includes('ديسمبر')"))
+    shot("phone_second_month")
 
     # --- hardware back key
     p.click('[data-act="screen"][data-s="set"]')
     time.sleep(0.5)
     adb("shell input keyevent 4")
     ok("Back key returns to attendance", p.wait("document.querySelector('.tab[aria-current=page]').textContent.trim()==='الحضور'", 5))
-    ok("leaving finance locked it again", p.ev("!window.__kashf.F.key"))
 
     # --- backup file
     p.click('[data-act="screen"][data-s="set"]')
@@ -240,9 +243,7 @@ def run():
     ok("board size landscape 1920x1080: all 40 students on one screen", dim[0] > dim[1] and dim[2], dim)
     shot("board_landscape_attendance")
     p.click('[data-act="screen"][data-s="fin"]')
-    p.wait("!!document.querySelector('.key')")
-    p.pin("1357")
-    p.wait("!!document.querySelector('.pc.paid')")
+    p.wait("!!document.querySelector('.pc')")
     shot("board_landscape_finance")
     p.click('[data-act="screen"][data-s="att"]')
     adb("shell wm size reset")
@@ -279,7 +280,7 @@ def run():
     p.click('[data-act="screen"][data-s="fin"]')
     p.wait("!!document.querySelector('.key')")
     p.pin("7777")
-    ok("same PIN as the web version opens the restored finance", p.wait("!!document.querySelector('.pc.paid')", 20))
+    ok("old backup: its PIN opens finance (asked once)", p.wait("!!document.querySelector('.pc.paid')", 20))
 
 
 try:
