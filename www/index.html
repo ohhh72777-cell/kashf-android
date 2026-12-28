@@ -59,6 +59,11 @@ header.top{display:flex;align-items:center;gap:1rem;padding:.6rem 1.2rem;backgro
 .groups::-webkit-scrollbar{display:none}
 .gchip{flex:none;min-height:3.1rem;padding:0 1.25rem;border-radius:1.55rem;border:1.5px solid var(--line);background:var(--surface);font-weight:700;font-size:1rem;white-space:nowrap}
 .gchip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.stg1{--sc:#1558b0}.stg2{--sc:#0b7038}.stg3{--sc:#b3261e}.stg4{--sc:#7b2cbf}.stg5{--sc:#964100}.stg6{--sc:#006a74}
+:root[data-theme="dark"] .stg1{--sc:#8ab8ff}:root[data-theme="dark"] .stg2{--sc:#6fd693}:root[data-theme="dark"] .stg3{--sc:#ff9a90}:root[data-theme="dark"] .stg4{--sc:#d2a6ff}:root[data-theme="dark"] .stg5{--sc:#ffb27a}:root[data-theme="dark"] .stg6{--sc:#62d3de}
+.stg,.row .who small .stg,.sres small.stg,.ph-group b.stg{color:var(--sc)}
+.gchip.stg{border-color:var(--sc)}
+.gchip.stg[aria-pressed="true"]{background:var(--sc);border-color:var(--sc);color:var(--bg)}
 .gchip.add{border-style:dashed;color:var(--accent);background:transparent}
 
 main#view{overflow-y:auto;overflow-x:hidden;padding:1rem 1.2rem 1.4rem;min-height:0;-webkit-overflow-scrolling:touch}
@@ -214,7 +219,7 @@ details.del summary::-webkit-details-marker{display:none}
 .sheet .acts{display:flex;gap:.6rem;flex-wrap:wrap}
 .field{display:flex;flex-direction:column;gap:.35rem}
 .field label{font-weight:700;font-size:.92rem}
-.field input,.field textarea{min-height:3.5rem;border-radius:.95rem;border:1.5px solid var(--line2);background:var(--bg);padding:.5rem 1rem;font-size:1.08rem;width:100%}
+.field input,.field textarea,.field select{min-height:3.5rem;border-radius:.95rem;border:1.5px solid var(--line2);background:var(--bg);padding:.5rem 1rem;font-size:1.08rem;width:100%}
 .field textarea{min-height:12rem;resize:vertical;line-height:1.7}
 .chipset{display:flex;flex-wrap:wrap;gap:.5rem}
 .amount{font-family:var(--display);font-size:2.4rem;font-weight:700;text-align:center;min-height:3.6rem;font-variant-numeric:tabular-nums;border-radius:1rem;background:var(--bg);padding:.3rem}
@@ -270,12 +275,8 @@ details.del summary::-webkit-details-marker{display:none}
 .alg{font-size:1rem;margin:0}.finish .names .hot{background:var(--bad-soft);color:var(--bad-text)}
 .matrix.one .mrow{min-width:0}.pc b{font-size:1rem}
 .pwhen{justify-content:center;color:var(--muted);font-weight:600;font-size:.92rem;text-align:center}
-.rcode{background:var(--accent-soft);border-radius:1.1rem;padding:.9rem;display:flex;flex-direction:column;align-items:center;gap:.1rem;font-weight:700}
-.rcode b{font-family:var(--display);font-size:3.6rem;line-height:1.25;letter-spacing:.16em;margin-inline-end:-.16em;direction:ltr;color:var(--accent)}
 .rinfo{display:flex;flex-direction:column;gap:.4rem}
 .rinfo div{display:flex;justify-content:space-between;gap:.8rem;padding:.55rem .9rem;border-radius:.8rem;background:var(--bg)}
-.vres{width:100%;border:none;border-radius:1rem;padding:.8rem 1rem;display:flex;flex-direction:column;gap:.15rem;align-items:center;text-align:center}
-.vres b{font-size:1.15rem}.vres.ok{background:var(--ok-soft);color:var(--ok-text)}.vres.no{background:var(--bad-soft);color:var(--bad-text)}
 .paym div>span{text-align:end}.paym small{display:block;font-weight:600;opacity:.95}
 .two{display:grid;grid-template-columns:1.6fr 1fr;gap:.7rem}.two input{width:100%;min-width:0}
 @media (max-width:760px){
@@ -405,7 +406,7 @@ details.del summary::-webkit-details-marker{display:none}
   .fcopy svg{width:1.25rem;height:1.25rem}
   .fwarn{width:100%;border:1.5px solid var(--warn);background:var(--warn-soft);color:var(--warn-text);min-height:2.7rem;text-align:start}
   .fwarn b{flex:none;background:var(--surface);color:var(--ink);border-radius:.7rem;padding:.3rem .9rem}
-  .actions.thumb3{grid-template-columns:repeat(3,1fr)}
+  .actions.thumb2{grid-template-columns:repeat(2,1fr)}
   /* names may wrap to two lines, so the month column always stays on screen */
   .mrow{min-width:min-content}
   .actions.thumb .btn.fmode[aria-pressed="true"]{background:var(--warn-soft);border-color:var(--warn);color:var(--warn-text)}
@@ -677,7 +678,19 @@ const S={absOnly:null,ready:false,screen:"att",gid:null,date:todayStr(),q:"",sea
 const DEV=Object.assign({theme:"auto",size:"m",lockOnLeave:true,shuffle:false},LS.get("k2:dev")||{});
 const saveDev=()=>LS.set("k2:dev",DEV);
 const core=()=>view("core")||{};
-function groupsList(){const g=core().groups||{};return Object.keys(g).filter(id=>g[id]&&!g[id].x).map(id=>Object.assign({id},g[id])).sort((a,b)=>(a.o||0)-(b.o||0)||String(a.n).localeCompare(String(b.n),"ar"))}
+/* stage of a group: chosen by hand (g.st) or read from its name. 1 = first prep ... 6 = third secondary, 0 = unknown */
+const STAGES=["","الأول الإعدادي","الثاني الإعدادي","الثالث الإعدادي","الأول الثانوي","الثاني الثانوي","الثالث الثانوي"];
+function stageOfName(n){
+  const t=latin(norm(n)),sh=t.match(/(?:^|[^0-9])([123])\s*(ث|ع)(?![\u0621-\u064a])/);
+  if(sh)return Number(sh[1])+(sh[2]==="ث"?3:0);
+  const lv=/اعداد/.test(t)?0:/ثانو|بكالور/.test(t)?3:-1;if(lv<0)return 0;
+  const m=t.match(/(اول)|(ثاني(?!و)|ثانيه|تاني)|(ثالث|تالت)/);
+  if(m)return lv+(m[1]?1:m[2]?2:3);
+  const d=t.match(/[123](?![0-9])/);return d?lv+Number(d[0]):0;
+}
+function stageOf(g){return !g?0:g.st>=1&&g.st<=6?g.st:stageOfName(g.n)}
+function stc(g){const k=stageOf(g);return k?" stg stg"+k:""}
+function groupsList(){const g=core().groups||{};return Object.keys(g).filter(id=>g[id]&&!g[id].x).map(id=>Object.assign({id},g[id])).sort((a,b)=>(stageOf(a)||9)-(stageOf(b)||9)||(a.o||0)-(b.o||0)||String(a.n).localeCompare(String(b.n),"ar"))}
 function curGroup(){const gs=groupsList();let g=gs.find(x=>x.id===S.gid);if(!g&&gs.length){g=gs[0];S.gid=g.id}return g||null}
 function allStudents(){const st=core().students||{};return Object.keys(st).filter(id=>st[id]).map(id=>Object.assign({id},st[id]))}
 function student(id){const s=(core().students||{})[id];return s?Object.assign({id},s):null}
@@ -853,7 +866,7 @@ function renderGroups(){
   const host=$("#groups");
   if(!S.ready||S.screen==="set"){host.innerHTML="";return}
   const gs=groupsList();let h="";
-  gs.forEach(g=>{h+='<button type="button" class="gchip" data-act="group" data-id="'+g.id+'" aria-pressed="'+(g.id===S.gid)+'">'+esc(g.n)+'</button>'});
+  gs.forEach(g=>{h+='<button type="button" class="gchip'+stc(g)+'" data-act="group" data-id="'+g.id+'" aria-pressed="'+(g.id===S.gid)+'">'+esc(g.n)+'</button>'});
   if(gs.length&&S.screen==="stu")h+='<button type="button" class="gchip add" data-act="newgroup">+ مجموعة</button>';
   setHTML(host,h);
 }
@@ -872,7 +885,7 @@ function fitTabs(){
 }
 function renderDock(){
   const a=$("#actions");let h="";
-  a.className="actions"+(S.ready&&S.screen==="att"&&isPhone()&&curGroup()?" thumb":"")+(S.ready&&S.screen==="fin"&&F.key&&isPhone()?" thumb thumb3":"");
+  a.className="actions"+(S.ready&&S.screen==="att"&&isPhone()&&curGroup()?" thumb":"")+(S.ready&&S.screen==="fin"&&F.key&&isPhone()?" thumb thumb2":"");
   if(!S.ready){a.innerHTML="";return}
   const g=curGroup();
   if(S.screen==="att"&&g&&isPhone()){
@@ -895,11 +908,9 @@ function renderDock(){
     const nU=S.undo.fin.length,amt=S.fin.mode==="amt";
     h+='<button type="button" class="btn" data-act="undo"'+(nU?'':' disabled')+'>'+I.undo+'تراجع'+(nU?'<span class="badge">'+ar(nU)+'</span>':'')+'</button>';
     h+='<button type="button" class="btn fmode" data-act="fmode" data-v="'+(amt?"tap":"amt")+'" aria-pressed="'+amt+'">'+(amt?I.edit+'ضغطة = مبلغ':I.check+'ضغطة = دفع كامل')+'</button>';
-    h+='<button type="button" class="btn" data-act="vcode">'+I.key+'تأكد من كود</button>';
   }else if(S.screen==="fin"&&F.key){
     const nU=S.undo.fin.length;
     h+='<button type="button" class="btn" data-act="undo"'+(nU?'':' disabled')+'>'+I.undo+'تراجع'+(nU?'<span class="badge">'+ar(nU)+'</span>':'')+'</button>';
-    h+='<button type="button" class="btn" data-act="vcode">'+I.key+'تأكد من كود</button>';
   }
   a.innerHTML=h;
 }
@@ -975,7 +986,7 @@ UPDATE.att=()=>{
   }else{gridEl._sig=sig;setHTML(gridEl,h)}
 };
 function updatePhoneHead(g,total,present,absent,pct,isToday){
-  const G=$("#phG");if(!G)return;
+  const G=$("#phG");if(!G)return;G.className=stc(curGroup());
   G.textContent=g?g.n:"";
   const d=parseD(S.date);
   $("#phD").innerHTML='<span class="wd">'+(isToday?"النهارده · ":"كشف قديم · ")+esc(fmtWd.format(d))+'</span><span class="dt">'+ar(d.getDate())+" "+MONTHS[d.getMonth()]+" "+ar(d.getFullYear())+'</span>';
@@ -988,10 +999,10 @@ function updatePhoneHead(g,total,present,absent,pct,isToday){
 function haptic(){const H=Plug("Haptics");if(H&&H.impact){H.impact({style:"LIGHT"}).catch(()=>{})}else if(navigator.vibrate){try{navigator.vibrate(12)}catch(e){}}}
 function welcomeHtml(){
   return '<div class="empty"><h2>ابدأ بأول مجموعة</h2><div>اختار اسم جاهز أو اكتب اسمك من شاشة الطلاب.</div><div class="quick">'+
-    QUICK_GROUPS.map(n=>'<button type="button" class="btn" data-act="quickgroup" data-n="'+esc(n)+'">'+esc(n)+'</button>').join("")+
+    QUICK_GROUPS.map(n=>'<button type="button" class="btn'+stc({n:n})+'" data-act="quickgroup" data-n="'+esc(n)+'">'+esc(n)+'</button>').join("")+
     '</div><button type="button" class="btn primary" data-act="newgroup">'+I.plus+'اسم تاني</button></div>';
 }
-const QUICK_GROUPS=["أولى ثانوي","تانية ثانوي","تالتة ثانوي","أولى إعدادي","تانية إعدادي","تالتة إعدادي"];
+const QUICK_GROUPS=["أولى إعدادي","تانية إعدادي","تالتة إعدادي","أولى ثانوي","تانية ثانوي","تالتة ثانوي"];
 function renderBanner(){
   const b=$("#banner");if(!b)return;let h="";
   if(NATIVE){
@@ -1034,12 +1045,12 @@ UPDATE.stu=()=>{
     // search all groups: tap a result to open the student's record
     const found=allStudents().filter(x=>!x.x&&x.n&&(core().groups||{})[x.g]&&!(core().groups||{})[x.g].x&&norm(x.n).indexOf(sq)>=0).sort(cmpName);
     let r=found.length?'<div class="rows">':'<div class="empty">مفيش طالب بالاسم ده.</div>';
-    found.forEach(x=>{const gg=(core().groups||{})[x.g];r+='<div class="row"><button type="button" class="who" data-act="student" data-id="'+x.id+'" style="border:none;background:none;text-align:start;padding:.3rem 0;min-height:3rem"><b>'+esc(x.n)+'</b><small>'+esc(gg?gg.n:"")+' — اضغط لسجل الحضور والغياب</small></button><button type="button" class="ibtn" data-act="student" data-id="'+x.id+'" aria-label="السجل">'+I.edit+'</button></div>'});
+    found.forEach(x=>{const gg=(core().groups||{})[x.g];r+='<div class="row"><button type="button" class="who" data-act="student" data-id="'+x.id+'" style="border:none;background:none;text-align:start;padding:.3rem 0;min-height:3rem"><b>'+esc(x.n)+'</b><small><span class="'+stc(gg)+'">'+esc(gg?gg.n:"")+'</span> — اضغط لسجل الحضور والغياب</small></button><button type="button" class="ibtn" data-act="student" data-id="'+x.id+'" aria-label="السجل">'+I.edit+'</button></div>'});
     if(found.length)r+='</div>';
     setHTML(head,'');setHTML(lst,r);return;
   }
   const list=roster(g.id),manual=((core().groups||{})[g.id]||{}).s==="m";
-  const hh='<div class="bar"><div class="grow"><h2 class="title">'+esc(g.n)+'</h2><div class="sub">'+ar(list.length)+' طالب</div></div>'+
+  const hh='<div class="bar"><div class="grow"><h2 class="title'+stc(g)+'">'+esc(g.n)+'</h2><div class="sub">'+ar(list.length)+' طالب</div></div>'+
     '<div class="seg" role="group" aria-label="الترتيب"><button type="button" data-act="sort" data-v="a" aria-pressed="'+!manual+'">ترتيب أبجدي</button><button type="button" data-act="sort" data-v="m" aria-pressed="'+manual+'">ترتيب يدوي</button></div>'+
     '<button type="button" class="btn" data-act="editgroup">'+I.edit+'تعديل المجموعة</button></div>';
   setHTML(head,hh);
@@ -1079,9 +1090,9 @@ function setSort(mode){
   if(mode==="m"){const list=roster(g.id);p.students={};list.forEach((s,k)=>{p.students[s.id]={o:k+1}})}
   write("core",p);
 }
-function createGroup(name){
+function createGroup(name,st){
   const gs=groupsList();const id=rid(8);const o=gs.reduce((m,g)=>Math.max(m,g.o||0),0)+1;
-  write("core",{groups:{[id]:{n:name,s:"a",o:o,x:0}}});S.gid=id;LS.set("k2:ui",{gid:id});return id;
+  write("core",{groups:{[id]:{n:name,s:"a",o:o,x:0,st:st||0}}});S.gid=id;LS.set("k2:ui",{gid:id});return id;
 }
 
 /* ---------------- finance ---------------- */
@@ -1160,7 +1171,7 @@ function finCounts(list,pg){const mid=pg.id;
 function finPhone(w,g,months,list){
   const mid=S.fin.mid,gf=gFee(g.id),pg=months.find(m=>m.id===mid),item=!!pg&&pg.k==="i";
   let h='<div class="phead fhead" id="fhead"><div class="ph-row">'+
-    '<button type="button" class="ph-group" data-act="pickgroup" aria-label="اختيار المجموعة"><b>'+esc(g.n)+'</b>'+I.down2+'</button>'+
+    '<button type="button" class="ph-group" data-act="pickgroup" aria-label="اختيار المجموعة"><b class="'+stc(g)+'">'+esc(g.n)+'</b>'+I.down2+'</button>'+
     '<button type="button" class="ph-month" data-act="'+(months.length?"pickmonth":"newmonth")+'" aria-label="اختيار الصفحة"><span class="mw"><span class="wd">الصفحة</span><span class="dt">'+(pg?esc(pageLabel(pg.n)):"+ شهر جديد")+'</span></span>'+I.down2+'</button><button type="button" class="hsearch" data-act="gsearch" aria-label="بحث عن طالب">'+I.search+'</button></div>';
   if(item&&!pg.f)h+='<button type="button" class="pfilter fwarn" data-act="month" data-id="'+mid+'"><span>السعر مش محدد</span><b>حدّده</b></button>';
   if(!item&&!gf&&list.length)h+='<button type="button" class="pfilter fwarn" data-act="gfee"><span>اشتراك المجموعة مش محدد</span><b>حدّده</b></button>';
@@ -1188,18 +1199,10 @@ function uniqueMonthName(n){const names=finMonths().map(m=>m.n);if(names.indexOf
 async function addMonth(name,extra){
   const id="m"+rid(7);await setFin("mo",id,Object.assign({n:uniqueMonthName(name),o:Date.now(),x:0},extra||{}));S.fin.filter="all";S.fin.mid=id;syncWanted();
 }
-/* 2-digit payment code: no two students of the same group share one on the same page
-   (it is always checked on a page, next to the student's name). 3 digits only if a group ever runs out. */
-async function newCode(mid,sid){
-  await finLoaded();const used=new Set(),gid=(student(sid)||{}).g,e=(view("fp-"+mid)||{}).e||{};
-  Object.keys(e).forEach(x=>{const p=payOf(mid,x);if(p&&p.c&&(student(x)||{}).g===gid)used.add(p.c)});
-  const free=[];for(let n=10;n<100;n++)if(!used.has(String(n)))free.push(n);
-  if(!free.length)for(let n=100;n<1000;n++)if(!used.has(String(n)))free.push(n);
-  return String(free[crypto.getRandomValues(new Uint32Array(1))[0]%free.length]);
-}
-/* the record of a payment of a total of `a`: keeps the code of an earlier part payment, and lists each part with its time */
-async function payRec(a,old,mid,sid){
-  const t=Date.now(),r={a:a,p:1,d:todayStr(),t:t,c:old&&old.c||await newCode(mid,sid)};
+/* the record of a payment of a total of `a`: lists each part with its time */
+function payRec(a,old){
+  const t=Date.now(),r={a:a,p:1,d:todayStr(),t:t};
+  if(old&&old.c)r.c=old.c;
   if(old&&a>(old.a||0))r.l=(old.l||[{a:old.a||0,t:old.t||0,d:old.d||""}]).concat([{a:a-(old.a||0),t:t,d:r.d}]);
   return r;
 }
@@ -1215,19 +1218,9 @@ async function tapPay(mid,sid){
   if(payOf(mid,sid)){openReceipt(mid,sid);return}
   if(S.fin.mode==="amt"){payAmount(mid,sid);return}
   S.paying=true;
-  try{await savePay(mid,sid,await payRec(pageFee(pg,s),null,mid,sid),null)}finally{S.paying=false}
+  try{await savePay(mid,sid,payRec(pageFee(pg,s),null),null)}finally{S.paying=false}
   if(isPhone())haptic();
-  openReceipt(mid,sid,true);
-}
-function findCode(c){
-  const g=curGroup(),m=curPage();if(!g||!m)return [];
-  return roster(g.id).map(s=>({m:m,s:s,p:payOf(m.id,s.id)})).filter(x=>x.p&&x.p.c===c);
-}
-function vcodeRes(v){
-  if(v.length<2)return '<div class="sub">اكتب الكود اللي مع الطالب.</div>';
-  const r=findCode(v);
-  if(!r.length)return '<div class="vres no"><b>مفيش حد دفع بالكود ده في الصفحة دي</b></div>';
-  return r.map(x=>{const g=(core().groups||{})[x.s.g];return '<button type="button" class="vres ok" data-act="receipt" data-mid="'+x.m.id+'" data-id="'+x.s.id+'"><b>✓ '+esc(x.s.n)+'</b><span>'+esc(g?g.n:"")+' — '+esc(pageLabel(x.m.n))+(x.p.a?' — '+money(x.p.a):'')+'</span><span>'+payWhen(x.p)+'</span></button>'}).join("");
+  updateAll();toast("✓ اتسجل دفع "+s.n,()=>doUndo());
 }
 function monthName(mid){const m=finMonths().find(x=>x.id===mid);return m?m.n:""}
 
@@ -1360,7 +1353,7 @@ function renderSheet(){
   if(s.type==="pp"){h=ppHtml(S.pp)}
   else if(s.type==="groups"){
     const gs=groupsList();
-    h='<h2>اختار المجموعة</h2><div class="glist">'+gs.map(g=>'<button type="button" class="gchip" data-act="pickgroup2" data-id="'+g.id+'" aria-pressed="'+(g.id===S.gid)+'"><span>'+esc(g.n)+'</span><span class="sub" style="color:inherit;opacity:.75">'+ar(roster(g.id).length)+' طالب</span></button>').join("")+'</div>'+
+    h='<h2>اختار المجموعة</h2><div class="glist">'+gs.map(g=>'<button type="button" class="gchip'+stc(g)+'" data-act="pickgroup2" data-id="'+g.id+'" aria-pressed="'+(g.id===S.gid)+'"><span>'+esc(g.n)+'</span><span class="sub" style="color:inherit;opacity:.75">'+ar(roster(g.id).length)+' طالب</span></button>').join("")+'</div>'+
       '<div class="acts"><button type="button" class="btn" data-act="close">إغلاق</button></div>';
   }
   else if(s.type==="gsearch"){
@@ -1380,7 +1373,7 @@ function renderSheet(){
   else if(s.type==="fmonths"){
     const g=curGroup();if(!g||!F.key){closeSheet();return}
     const list=roster(g.id),months=pagesOf(g.id).reverse(),gf=gFee(g.id);
-    h='<h2>صفحات '+esc(g.n)+'</h2><div class="glist">'+months.map(m=>{const o=finCounts(list,m);
+    h='<h2 class="'+stc(g)+'">صفحات '+esc(g.n)+'</h2><div class="glist">'+months.map(m=>{const o=finCounts(list,m);
       return '<button type="button" class="gchip" data-act="fmonth2" data-id="'+m.id+'" aria-pressed="'+(m.id===S.fin.mid)+'"><span>'+esc(pageLabel(m.n))+'</span><span class="sub" style="color:inherit;opacity:.75">دفعوا '+ar(o.paid)+' من '+ar(o.total)+'</span></button>'}).join("")+'</div>'+
       '<div class="acts"><button type="button" class="btn primary" data-act="newmonth">'+I.plus+'صفحة جديدة</button>'+
       (S.fin.mid?'<button type="button" class="btn" data-act="month" data-id="'+S.fin.mid+'">'+I.edit+'تعديل الصفحة المفتوحة</button>':'')+
@@ -1391,21 +1384,14 @@ function renderSheet(){
     const st=student(s.sid),p=payOf(s.mid,s.sid),pg=finMonths().find(m=>m.id===s.mid);if(!st||!p||!pg){closeSheet();return}
     const g=(core().groups||{})[st.g],f=pageFee(pg,st),pt=payState(p,f)==="part";
     h='<div><h2>'+(s.fresh?'✓ اتسجل دفع ':'')+esc(st.n)+'</h2><div class="sub" style="margin-top:.3rem">'+esc(g?g.n:"")+' — '+esc(pageLabel(pg.n))+'</div></div>'+
-      (p.c?'<div class="rcode"><span>كود الدفع</span><b id="rcode">'+ar(p.c)+'</b><span>ملّيه للطالب يكتبه عنده</span></div>':'<div class="note">الدفع ده متسجل قبل ما الأكواد تتضاف.</div><button type="button" class="btn" data-act="mkcode">'+I.key+'اعمل له كود</button>')+
       '<div class="rinfo">'+(p.a?'<div><span>المبلغ</span><b>'+money(p.a)+(pt?' من '+money(f):'')+'</b></div>':'')+
       (p.l?p.l.map(x=>'<div><span>'+money(x.a)+'</span><b>'+payWhen(x)+'</b></div>').join(""):'<div><span>وقت الدفع</span><b>'+payWhen(p)+(p.t?'':' <small>(الساعة مش متسجلة)</small>')+'</b></div>')+'</div>'+
       '<div class="acts"><button type="button" class="btn primary fill" data-act="close">تمام</button><button type="button" class="btn" data-act="payedit">'+I.edit+(pt?'كمّل المبلغ':'تعديل المبلغ')+'</button><button type="button" class="btn danger" data-act="unpay">إلغاء الدفع</button></div>';
   }
-  else if(s.type==="vcode"){
-    const k=d=>'<button type="button" class="key" data-act="vk" data-k="'+d+'">'+ar(d)+'</button>';
-    const vg=curGroup(),vm=curPage();h='<div><h2>تأكد من كود الدفع</h2><div class="sub" style="margin-top:.3rem">'+esc(vg?vg.n:"")+(vm?' — '+esc(pageLabel(vm.n)):'')+'</div></div><div class="amount" id="vcv" style="letter-spacing:.2em;direction:ltr">'+(ar(s.val)||'<span class="sub">··</span>')+'</div><div id="vcr">'+vcodeRes(s.val)+'</div>'+
-      '<div class="keys">'+[1,2,3,4,5,6,7,8,9].map(k).join("")+'<button type="button" class="key fn" data-act="vk" data-k="clr">مسح</button>'+k(0)+'<button type="button" class="key fn" data-act="vk" data-k="del" aria-label="حذف رقم">'+I.back+'</button></div>'+
-      '<div class="acts"><button type="button" class="btn" data-act="close">إغلاق</button></div>';
-  }
   else if(s.type==="alerts"){
     const g=curGroup(),gs=s.all?groupsList():g?[g]:[];let n=0;
     const body=gs.map(x=>{const l=alertList(x.id);n+=l.length;if(!l.length)return "";
-      return (s.all?'<h3 class="alg">'+esc(x.n)+'</h3>':'')+'<div class="sres alr">'+l.map(o=>'<button type="button" data-act="scard" data-id="'+o.s.id+'"><span>'+esc(o.s.n)+'</span><small class="hot">'+inRow(o.n)+(o.n>1?'<br>من '+shortDate(o.from):'')+'</small></button>').join("")+'</div>'}).join("");
+      return (s.all?'<h3 class="alg'+stc(x)+'">'+esc(x.n)+'</h3>':'')+'<div class="sres alr">'+l.map(o=>'<button type="button" data-act="scard" data-id="'+o.s.id+'"><span>'+esc(o.s.n)+'</span><small class="hot">'+inRow(o.n)+(o.n>1?'<br>من '+shortDate(o.from):'')+'</small></button>').join("")+'</div>'}).join("");
     h='<h2>تنبيه الغياب</h2><div class="sub">الطلاب اللي '+alertRule()+'. اضغط على الاسم تشوف سجله.</div>'+
       '<div class="seg" role="group"><button type="button" data-act="alall" data-v="0" aria-pressed="'+!s.all+'">'+esc(g?g.n:"")+'</button><button type="button" data-act="alall" data-v="1" aria-pressed="'+!!s.all+'">كل المجموعات</button></div>'+
       '<div class="alscroll">'+(body||'<div class="sub">مفيش غياب متكرر 👏</div>')+'</div>'+
@@ -1423,8 +1409,9 @@ function renderSheet(){
   }
   else if(s.type==="group"){
     const g=s.id?(core().groups||{})[s.id]:null;
-    h='<h2>'+(g?"تعديل المجموعة":"مجموعة جديدة")+'</h2>'+(g?'':'<div class="chipset">'+QUICK_GROUPS.map(n=>'<button type="button" class="btn sm" data-act="fillname" data-n="'+esc(n)+'">'+esc(n)+'</button>').join("")+'</div>')+
+    h='<h2>'+(g?"تعديل المجموعة":"مجموعة جديدة")+'</h2>'+(g?'':'<div class="chipset">'+QUICK_GROUPS.map(n=>'<button type="button" class="btn sm'+stc({n:n})+'" data-act="fillname" data-n="'+esc(n)+'">'+esc(n)+'</button>').join("")+'</div>')+
       '<form data-form="group" data-id="'+(s.id||"")+'"><div class="field"><label for="gName">اسم المجموعة</label><input id="gName" name="n" maxlength="60" required value="'+esc(g?g.n:"")+'" placeholder="مثال: أولى ثانوي — سبت وتلات"></div>'+
+      '<div class="field" style="margin-top:.8rem"><label for="gStage">المرحلة (بتحدد اللون والترتيب)</label><select id="gStage" name="st"><option value="0">تلقائي من الاسم</option>'+STAGES.slice(1).map((n,i)=>'<option value="'+(i+1)+'"'+(g&&g.st===i+1?' selected':'')+'>'+n+'</option>').join("")+'</select></div>'+
       '<div class="acts" style="margin-top:1rem"><button class="btn primary" type="submit">حفظ</button><button type="button" class="btn" data-act="close">إلغاء</button>'+(g?'<button type="button" class="btn danger" data-act="delgroup" data-id="'+s.id+'">حذف المجموعة</button>':'')+'</div></form>';
   }else if(s.type==="student"){
     const st=student(s.id);if(!st){closeSheet();return}wide=true;
@@ -1432,7 +1419,7 @@ function renderSheet(){
     h='<h2>'+esc(st.n)+'</h2><form data-form="student" data-id="'+st.id+'">'+
       '<div class="field"><label for="sName">الاسم</label><input id="sName" name="n" maxlength="80" required value="'+esc(st.n)+'"></div>'+
       '<div class="field" style="margin-top:.8rem"><label for="sPh">رقم ولي الأمر (اختياري)</label><input id="sPh" name="ph" type="tel" inputmode="tel" dir="ltr" maxlength="20" value="'+esc(st.ph||"")+'"></div>'+
-      '<div class="field" style="margin-top:.8rem"><label>المجموعة (اضغط عشان تنقله)</label><div class="chipset">'+gs.map(g=>'<button type="button" class="gchip" data-act="pickg" data-id="'+g.id+'" aria-pressed="'+(g.id===(s.g||st.g))+'">'+esc(g.n)+'</button>').join("")+'</div></div>'+
+      '<div class="field" style="margin-top:.8rem"><label>المجموعة (اضغط عشان تنقله)</label><div class="chipset">'+gs.map(g=>'<button type="button" class="gchip'+stc(g)+'" data-act="pickg" data-id="'+g.id+'" aria-pressed="'+(g.id===(s.g||st.g))+'">'+esc(g.n)+'</button>').join("")+'</div></div>'+
       '<div class="acts" style="margin-top:1rem"><button class="btn primary" type="submit">حفظ</button><button type="button" class="btn" data-act="close">إلغاء</button><button type="button" class="btn danger" data-act="delstu" data-id="'+st.id+'">حذف الطالب</button></div></form>'+
       '<div id="hist">'+histHtml(st,s)+'</div>';
   }else if(s.type==="bulk"){
@@ -1534,7 +1521,7 @@ function gsearchRes(q){
   if(!qn)return '<div class="sub">اكتب جزء من الاسم، من أي مجموعة.</div>';
   const list=allStudents().filter(x=>!x.x&&x.n&&gs[x.g]&&!gs[x.g].x&&(norm(x.n).indexOf(qn)>=0||(qd.length>=3&&latin(String(x.ph||"")).replace(/\D/g,"").indexOf(qd)>=0))).sort(cmpName);
   if(!list.length)return '<div class="sub">مفيش طالب بالاسم ده.</div>';
-  return list.slice(0,60).map(x=>'<button type="button" data-act="scard" data-id="'+x.id+'"><span>'+esc(x.n)+'</span><small>'+esc(gs[x.g].n)+'</small></button>').join("")+
+  return list.slice(0,60).map(x=>'<button type="button" data-act="scard" data-id="'+x.id+'"><span>'+esc(x.n)+'</span><small class="'+stc(gs[x.g])+'">'+esc(gs[x.g].n)+'</small></button>').join("")+
     (list.length>60?'<div class="sub">فيه '+ar(list.length-60)+' كمان — اكتب حروف أكتر.</div>':'');
 }
 function cardAtt(st,s){
@@ -1551,7 +1538,7 @@ function cardPay(st){
   if(!F.key)return '<div class="sub">الحسابات القديمة محتاجة الرمز القديم مرة أخيرة.</div><div class="acts"><button type="button" class="btn" data-act="cardunlock" data-id="'+st.id+'">'+I.lock+'افتح الحسابات</button></div>';
   const months=pagesOf(st.g);if(!months.length)return '<div class="sub">لسه مفيش شهور في الحسابات.</div>';
   return '<div class="paym">'+months.slice().reverse().map(m=>{const f=pageFee(m,st),p=payOf(m.id,st.id),k=payState(p,f);
-    return '<div class="'+(k==="paid"?"ok":k==="part"?"pt":"no")+'"><b>'+esc(pageLabel(m.n))+'</b><span>'+(k==="paid"?"✓ دفع"+(p.a?" "+money(p.a):""):k==="part"?"دفع جزء: "+money(p.a)+" من "+money(f):"لم يدفع"+(f?" — "+money(f):""))+(p?'<small>'+payWhen(p)+(p.c?' · كود <b>'+ar(p.c)+'</b>':'')+'</small>':'')+'</span></div>'}).join("")+'</div>';
+    return '<div class="'+(k==="paid"?"ok":k==="part"?"pt":"no")+'"><b>'+esc(pageLabel(m.n))+'</b><span>'+(k==="paid"?"✓ دفع"+(p.a?" "+money(p.a):""):k==="part"?"دفع جزء: "+money(p.a)+" من "+money(f):"لم يدفع"+(f?" — "+money(f):""))+(p?'<small>'+payWhen(p)+'</small>':'')+'</span></div>'}).join("")+'</div>';
 }
 function openAmount(o){openSheetRaw(Object.assign({type:"amount",fin:true},o))}
 
@@ -1655,17 +1642,14 @@ document.addEventListener("click",async ev=>{
     case "month":{if(S.fin.mid===id){openSheetRaw({type:"monthedit",id:id,fin:true})}else{S.fin.mid=id;updateAll()}return}
     case "newmonth":openSheetRaw({type:"monthnew",fin:true});return;
     case "addmonth":await addMonth(el.dataset.n);closeSheet();updateAll();return;
-    case "delmonth":{const mid=id;openSheetRaw({type:"confirm",title:"حذف الصفحة دي؟",msg:"الصفحة وأكواد الدفع اللي فيها هتختفي من القوائم.",yes:"احذف",fin:true,fn:async()=>{const m=finMonths().find(x=>x.id===mid);if(m){const q=Object.assign({},m,{x:Date.now()});delete q.id;await setFin("mo",mid,q);S.fin.mid=null;updateAll();toast("اتحذفت الصفحة",async()=>{await setFin("mo",mid,Object.assign(q,{x:0}));S.fin.mid=mid;updateAll()})}}});return}
+    case "delmonth":{const mid=id;openSheetRaw({type:"confirm",title:"حذف الصفحة دي؟",msg:"الصفحة والدفع اللي فيها هيختفوا من القوائم.",yes:"احذف",fin:true,fn:async()=>{const m=finMonths().find(x=>x.id===mid);if(m){const q=Object.assign({},m,{x:Date.now()});delete q.id;await setFin("mo",mid,q);S.fin.mid=null;updateAll();toast("اتحذفت الصفحة",async()=>{await setFin("mo",mid,Object.assign(q,{x:0}));S.fin.mid=mid;updateAll()})}}});return}
     case "fmode":S.fin.mode=el.dataset.v;updateAll();return;
     case "ffilter":S.fin.filter=el.dataset.v;updateAll();return;
     case "pay":await tapPay(el.dataset.mid,id);return;
     case "receipt":openReceipt(el.dataset.mid,id);return;
     case "payedit":{const s=S.sheet;if(s)payAmount(s.mid,s.sid);return}
     case "unpay":{const s=S.sheet;if(!s)return;const st=student(s.sid),mid=s.mid,sid=s.sid,p=payOf(mid,sid);if(!st||!p)return;
-      openSheetRaw({type:"confirm",fin:true,title:"إلغاء دفع "+st.n+"؟",msg:"هيرجع «لم يدفع»"+(p.c?"، والكود "+ar(p.c)+" هيتلغي":"")+".",yes:"إلغاء الدفع",fn:async()=>{await savePay(mid,sid,null,p);toast("اتلغى الدفع",()=>doUndo())}});return}
-    case "mkcode":{const s=S.sheet;if(!s||S.paying)return;S.paying=true;try{const p=payOf(s.mid,s.sid);if(p&&!p.c)await setPay(s.mid,s.sid,Object.assign(clone(p),{c:await newCode(s.mid,s.sid)}))}finally{S.paying=false}renderSheet();return}
-    case "vcode":if(!curPage()){toast("اعمل صفحة الشهر الأول");return}openSheetRaw({type:"vcode",val:"",fin:true});return;
-    case "vk":{const s=S.sheet;if(!s)return;const k=el.dataset.k;s.val=k==="del"?s.val.slice(0,-1):k==="clr"?"":s.val.length<3?s.val+k:s.val;$("#vcv").innerHTML=ar(s.val)||'<span class="sub">··</span>';$("#vcr").innerHTML=vcodeRes(s.val);return}
+      openSheetRaw({type:"confirm",fin:true,title:"إلغاء دفع "+st.n+"؟",msg:"هيرجع «لم يدفع»"+".",yes:"إلغاء الدفع",fn:async()=>{await savePay(mid,sid,null,p);toast("اتلغى الدفع",()=>doUndo())}});return}
     case "pgall":if(S.sheet){S.sheet.all=el.dataset.v==="1";$$('.sheet [data-act="pgall"]').forEach(b=>b.setAttribute("aria-pressed",String(b===el)))}return;
     case "gfee":{const g=curGroup();if(!g)return;openAmount({title:"اشتراك المجموعة الشهري",sub:g.n+" — لكل طالب مالوش اشتراك خاص",val:String(gFee(g.id)||""),kind:"gfee",gid:g.id});return}
     case "sfee":{const s=student(id);if(!s)return;const cur=sFee(id);openAmount({title:"اشتراك "+s.n,sub:"لو الطالب ده اشتراكه مختلف عن المجموعة",val:cur!=null?String(cur):"",kind:"sfee",sid:id,groupFee:gFee(s.g)});return}
@@ -1679,8 +1663,8 @@ document.addEventListener("click",async ev=>{
       else if(s.kind==="sfee"){const prev=sFee(s.sid);await setFin("sf",s.sid,v);pushUndo("fin",{kind:"sfee",label:"اشتراك خاص",sid:s.sid,prev:prev})}
       else if(s.kind==="pay"){
         const prev=payOf(s.mid,s.sid);if(S.paying)return;if(prev&&prev.a===v){openReceipt(s.mid,s.sid);return}
-        S.paying=true;try{await savePay(s.mid,s.sid,v>0?await payRec(v,prev,s.mid,s.sid):null,prev)}finally{S.paying=false}
-        if(v>0){openReceipt(s.mid,s.sid,true);updateAll();return}
+        S.paying=true;try{await savePay(s.mid,s.sid,v>0?payRec(v,prev):null,prev)}finally{S.paying=false}
+        if(v>0){const st=student(s.sid);closeSheet();updateAll();toast("✓ اتسجل دفع "+(st?st.n:""),()=>doUndo());return}
       }
       closeSheet();updateAll();return}
     case "copylate":{const g=curGroup(),mid=S.fin.mid;if(!g||!mid)return;
@@ -1719,8 +1703,8 @@ document.addEventListener("submit",async ev=>{
     if(!lines.length)return;addStudents(lines);closeSheet();toast("اتضاف "+ar(lines.length)+" طالب");return;
   }
   if(kind==="group"){
-    const n=String(fd.get("n")||"").trim();if(!n)return;
-    if(f.dataset.id)write("core",{groups:{[f.dataset.id]:{n:n}}});else{createGroup(n);if(S.screen==="att")setScreen("stu")}
+    const n=String(fd.get("n")||"").trim();if(!n)return;const stv=Number(fd.get("st"))||0;
+    if(f.dataset.id)write("core",{groups:{[f.dataset.id]:{n:n,st:stv}}});else{createGroup(n,stv);if(S.screen==="att")setScreen("stu")}
     closeSheet();updateAll();return;
   }
   if(kind==="student"){
