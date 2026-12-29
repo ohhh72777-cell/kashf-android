@@ -816,7 +816,7 @@ async function unlockWith(secret,recovery){
   catch(e){return false}
 }
 function resetFin(){F.raw=null;F.key=null;F.cache.clear();F.pending.clear();S.undo.fin=[];S.pp=null;syncWanted()}
-document.addEventListener("visibilitychange",()=>{if(!document.hidden){checkDay();kick(0);tahSync()}});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){checkDay();kick(0);tahSync()}else tahPush()});
 window.addEventListener("focus",()=>checkDay());
 setInterval(()=>{if(!document.hidden)checkDay()},60000);
 
@@ -1238,9 +1238,7 @@ let tahBusy=false;
 async function tahSync(){
   const P=Plug("Tahweelat");if(!P||tahBusy||!S.ready)return;tahBusy=true;
   try{
-    const gs={};groupsList().forEach(g=>{gs[g.id]=g});
-    const list=allStudents().filter(s=>!s.x&&s.n&&gs[s.g]).map(s=>({id:s.id,n:s.n,g:gs[s.g].n,st:stageOf(gs[s.g])}));
-    const r=await P.sync({students:JSON.stringify(list)});
+    const r=await P.sync({students:await tahList()});
     const done=new Set(tahDone()),all=r&&r.linked?JSON.parse(r.payments||"[]"):[];
     const again=all.filter(p=>done.has(p.key)).map(p=>p.key);if(again.length)P.ack({keys:JSON.stringify(again)}).catch(()=>{});
     const old=S.tah.length;S.tah=all.filter(p=>!done.has(p.key)&&p.cents>0&&student(p.sid));
@@ -1248,6 +1246,16 @@ async function tahSync(){
     if(S.tah.length!==old){renderTabs();renderBanner();if(S.tah.length>old)toast("وصل "+(S.tah.length===1?"دفع":(S.tah.length===2?"دفعتين":ar(S.tah.length)+" دفعات"))+" من تحويلات. افتح الحسابات")}
   }catch(e){}finally{tahBusy=false}
 }
+/* the students, and what each has paid on this month's page (only when the finance data is open and readable) */
+async function tahList(){
+  const gs={},fin=!!(keysDoc()||{}).pk&&await openFin();if(fin)await finLoaded();
+  groupsList().forEach(g=>{gs[g.id]=g});
+  return JSON.stringify(allStudents().filter(s=>!s.x&&s.n&&gs[s.g]).map(s=>{
+    const o={id:s.id,n:s.n,g:gs[s.g].n,st:stageOf(gs[s.g])},g=fin&&tahPage({time:Date.now(),text:""},s,true);
+    if(g){const p=payOf(g.id,s.id);o.pm=g.n;o.pa=Math.round(((p&&p.a)||0)*100);o.pf=Math.round((pageFee(g,s)||0)*100)}
+    return o}));
+}
+async function tahPush(){const P=Plug("Tahweelat");if(P&&S.ready)try{await P.sync({students:await tahList()})}catch(e){}}
 async function tahRecord(r){
   const prev=payOf(r.mid,r.sid);
   if(!(prev&&(prev.x||[]).indexOf(r.key)>=0)){
@@ -1270,7 +1278,7 @@ async function tahAuto(){
     if(!g||!empty(g.id,s.id)||Date.now()-p.time>7*864e5)continue;
     await tahRecord({key:p.key,sid:p.sid,a:p.cents/100,t:p.time,mid:g.id});names.push(s.n+" "+money(p.cents/100)+" ("+pageLabel(g.n)+")");
   }}finally{S.paying=false}
-  if(names.length){renderTabs();updateAll();toast("✓ اتسجل من تحويلات: "+(names.length<3?names.join("، "):ar(names.length)+" دفعات"))}
+  if(names.length){renderTabs();updateAll();toast("✓ اتسجل من تحويلات: "+(names.length<3?names.join("، "):ar(names.length)+" دفعات"));tahPush()}
 }
 /* the page a payment belongs to: named in the message, else the month it was paid in, else the newest month */
 function tahPage(p,s,sure){
