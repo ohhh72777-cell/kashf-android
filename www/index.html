@@ -269,6 +269,11 @@ details.del summary::-webkit-details-marker{display:none}
 .btn.alarm{background:var(--bad-soft);border-color:var(--bad);color:var(--bad-text)}
 .btn.alarm .badge{background:var(--bad);color:#fff}
 .card .ab.hot{background:var(--bad-soft);color:var(--bad-text);border-radius:.5rem;padding:.05rem .45rem;align-self:flex-start}
+.banner.tahb{background:var(--ok-soft);color:var(--ok-text)}
+.tab{position:relative}.tbadge{position:absolute;top:.15rem;inset-inline-end:.5rem;min-width:1.3rem;height:1.3rem;border-radius:.7rem;background:var(--bad);color:#fff;font-style:normal;font-size:.75rem;font-weight:700;display:grid;place-items:center;padding:0 .3rem}
+.tahl{display:flex;flex-direction:column;gap:.7rem}.tahr{border:1.5px solid var(--line);border-radius:1rem;padding:.7rem .8rem;display:flex;flex-direction:column;gap:.5rem}
+.tahr label{display:flex;align-items:center;gap:.7rem}.tahr label>span{flex:1;min-width:0;overflow-wrap:anywhere}.tahr small{display:block;color:var(--muted);font-weight:600}.tahr small.w{color:var(--warn-text)}
+.tahr input{width:1.6rem;height:1.6rem;flex:none}.tahr .m{white-space:nowrap}.tahp{display:flex;gap:.5rem}.tahp select{flex:1;min-width:0;min-height:2.9rem;border-radius:.8rem;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;padding:0 .6rem}
 .banner.alarmb{background:var(--bad-soft);color:var(--bad-text)}
 .alscroll{max-height:52vh;overflow-y:auto;display:flex;flex-direction:column;gap:.6rem}
 .sres.alr{max-height:none;overflow:visible}.sres small.hot{color:var(--bad-text);font-weight:700}
@@ -811,7 +816,7 @@ async function unlockWith(secret,recovery){
   catch(e){return false}
 }
 function resetFin(){F.raw=null;F.key=null;F.cache.clear();F.pending.clear();S.undo.fin=[];S.pp=null;syncWanted()}
-document.addEventListener("visibilitychange",()=>{if(!document.hidden){checkDay();kick(0)}});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){checkDay();kick(0);tahSync()}});
 window.addEventListener("focus",()=>checkDay());
 setInterval(()=>{if(!document.hidden)checkDay()},60000);
 
@@ -872,7 +877,7 @@ function renderGroups(){
 }
 function renderTabs(){
   const tabs=[["att","الحضور",I.att],["stu","الطلاب",I.stu],["fin","الحسابات",I.fin],["set","الإعدادات",I.set]];
-  $("#tabs").innerHTML=tabs.map(t=>'<button type="button" class="tab" data-act="screen" data-s="'+t[0]+'" aria-label="'+t[1]+'"'+(S.screen===t[0]?' aria-current="page"':'')+'>'+t[2]+'<span>'+t[1]+'</span></button>').join("")+
+  $("#tabs").innerHTML=tabs.map(t=>'<button type="button" class="tab" data-act="screen" data-s="'+t[0]+'" aria-label="'+t[1]+'"'+(S.screen===t[0]?' aria-current="page"':'')+'>'+t[2]+'<span>'+t[1]+'</span>'+(t[0]==="fin"&&S.tah.length?'<i class="tbadge">'+ar(S.tah.length)+'</i>':'')+'</button>').join("")+
     (NATIVE?'<button type="button" class="tab exit" data-act="exitapp" aria-label="خروج">'+I.exit+'<span>خروج</span></button>':'');
   fitTabs();
 }
@@ -1005,6 +1010,7 @@ function welcomeHtml(){
 const QUICK_GROUPS=["أولى إعدادي","تانية إعدادي","تالتة إعدادي","أولى ثانوي","تانية ثانوي","تالتة ثانوي"];
 function renderBanner(){
   const b=$("#banner");if(!b)return;let h="";
+  if(S.screen==="fin"&&S.tah.length&&F.key){setHTML(b,'<div class="banner tahb"><span>'+(S.tah.length===1?"وصل دفع واحد":"وصل "+(S.tah.length===2?"دفعتين":ar(S.tah.length)+" دفعات"))+' من تحويلات</span><button type="button" class="btn sm primary" data-act="tahopen">راجع وسجّل</button></div>');return}
   if(NATIVE){
     const last=LS.get("k2:lastbk"),hasData=allStudents().length>0,days=last?Math.floor((Date.now()-last)/864e5):null;
     if(S.screen!=="att"&&hasData&&(days===null||days>=7))h='<div class="banner"><span>'+(days===null?"لسه معملتش نسخة احتياطية.":"آخر نسخة احتياطية من "+ar(days)+" يوم.")+' البيانات على الجهاز ده بس، ولو التطبيق اتمسح هتضيع.</span><button type="button" class="btn sm" data-act="export">نسخة احتياطية دلوقتي</button></div>';
@@ -1203,6 +1209,7 @@ async function addMonth(name,extra){
 function payRec(a,old){
   const t=Date.now(),r={a:a,p:1,d:todayStr(),t:t};
   if(old&&old.c)r.c=old.c;
+  if(old&&old.x)r.x=old.x;
   if(old&&a>(old.a||0))r.l=(old.l||[{a:old.a||0,t:old.t||0,d:old.d||""}]).concat([{a:a-(old.a||0),t:t,d:r.d}]);
   return r;
 }
@@ -1221,6 +1228,74 @@ async function tapPay(mid,sid){
   try{await savePay(mid,sid,payRec(pageFee(pg,s),null),null)}finally{S.paying=false}
   if(isPhone())haptic();
   updateAll();toast("✓ اتسجل دفع "+s.n,()=>doUndo());
+}
+/* ---- payments confirmed in the transfers app («تحويلات») on the same phone ----
+   Nothing is recorded by itself: they wait here until the teacher presses "سجّل". */
+S.tah=[];
+const tahDone=()=>LS.get("k2:tahdone")||[];
+let tahBusy=false;
+async function tahSync(){
+  const P=Plug("Tahweelat");if(!P||tahBusy||!S.ready)return;tahBusy=true;
+  try{
+    const gs={};groupsList().forEach(g=>{gs[g.id]=g});
+    const list=allStudents().filter(s=>!s.x&&s.n&&gs[s.g]).map(s=>({id:s.id,n:s.n,g:gs[s.g].n,st:stageOf(gs[s.g])}));
+    const r=await P.sync({students:JSON.stringify(list)});
+    const done=new Set(tahDone()),all=r&&r.linked?JSON.parse(r.payments||"[]"):[];
+    const again=all.filter(p=>done.has(p.key)).map(p=>p.key);if(again.length)P.ack({keys:JSON.stringify(again)}).catch(()=>{});
+    const old=S.tah.length;S.tah=all.filter(p=>!done.has(p.key)&&p.cents>0&&student(p.sid));
+    if(S.tah.length!==old){renderTabs();renderBanner();if(S.tah.length>old)toast("وصل "+(S.tah.length===1?"دفع":(S.tah.length===2?"دفعتين":ar(S.tah.length)+" دفعات"))+" من تحويلات. افتح الحسابات")}
+  }catch(e){}finally{tahBusy=false}
+}
+/* the page a payment belongs to: named in the message, else the month it was paid in, else the newest month */
+function tahPage(p,s){
+  const pages=pagesOf(s.g),mo=pages.filter(m=>m.k!=="i"),t=latin(norm(p.text||"")),last=a=>a.length?a[a.length-1]:null;
+  const item=pages.filter(m=>m.k==="i"&&norm(m.n).length>2&&(" "+t).includes(norm(m.n)));if(item.length)return last(item);
+  const byIdx=i=>last(mo.filter(m=>norm(m.n).indexOf(norm(MONTHS[i]))===0));
+  const n=t.match(/شهر\s*(\d{1,2})(?!\d)/);if(n&&+n[1]>=1&&+n[1]<=12)return byIdx(+n[1]-1);
+  const w=MONTHS.findIndex(m=>new RegExp("(^|[^\\u0621-\\u064a])(ل|ب|و)?"+norm(m)+"(?![\\u0621-\\u064a])").test(t));if(w>=0)return byIdx(w);
+  return byIdx(new Date(p.time).getMonth())||last(mo)||last(pages);
+}
+async function tahOpen(){
+  if(!await openFin()){toast("افتح الحسابات بالرقم السري الأول");return}
+  const rows=S.tah.map(p=>{const s=student(p.sid),g=tahPage(p,s),had=g&&payOf(g.id,s.id);
+    return {key:p.key,sid:p.sid,a:p.cents/100,t:p.time,mid:g?g.id:"",on:!!g&&payState(had,pageFee(g,s))!=="paid"}});
+  $("#toast").hidden=true;openSheetRaw({type:"tah",fin:true,rows:rows});
+}
+async function tahFinish(keys){
+  LS.set("k2:tahdone",tahDone().concat(keys).slice(-3000));
+  S.tah=S.tah.filter(p=>keys.indexOf(p.key)<0);
+  const P=Plug("Tahweelat");if(P)P.ack({keys:JSON.stringify(keys)}).catch(()=>{});
+}
+async function tahSave(){
+  const sh=S.sheet;if(!sh||sh.type!=="tah"||S.paying)return;
+  const rows=sh.rows.filter(r=>r.on&&r.mid);if(!rows.length){toast("اختار دفعة واحدة على الأقل");return}
+  S.paying=true;let n=0;
+  try{for(const r of rows){
+    const prev=payOf(r.mid,r.sid);
+    if(!(prev&&(prev.x||[]).indexOf(r.key)>=0)){
+      const v=payRec(((prev&&prev.a)||0)+r.a,prev);
+      v.t=r.t;v.d=ymd(new Date(r.t));if(v.l){const l=v.l[v.l.length-1];l.t=v.t;l.d=v.d}
+      v.x=((prev&&prev.x)||[]).concat([r.key]);
+      await savePay(r.mid,r.sid,v,prev);
+    }
+    await tahFinish([r.key]);n++;
+  }}finally{S.paying=false}
+  closeSheet();renderTabs();updateAll();toast("✓ اتسجل "+(n===1?"دفع واحد":n===2?"دفعتين":ar(n)+" دفعات"));
+}
+document.addEventListener("change",ev=>{
+  const el=ev.target,s=S.sheet;if(!s||s.type!=="tah"||!el.dataset||el.dataset.tah==null)return;
+  const r=s.rows[+el.dataset.tah];if(el.type==="checkbox")r.on=el.checked;
+  else{r.mid=el.value;const st=student(r.sid),pg=finMonths().find(m=>m.id===r.mid);r.on=!!pg&&payState(payOf(r.mid,r.sid),pageFee(pg,st))!=="paid"}
+  renderSheet();
+});
+function tahHtml(s){
+  return '<h2>دفعات من تحويلات</h2><div class="sub">راجع الاسم والصفحة، وبعدين سجّل.</div><div class="tahl">'+s.rows.map((r,i)=>{
+    const st=student(r.sid);if(!st)return "";const g=(core().groups||{})[st.g],had=r.mid&&payOf(r.mid,r.sid);
+    return '<div class="tahr"><label><input type="checkbox" data-tah="'+i+'"'+(r.on?" checked":"")+(r.mid?"":" disabled")+'><span><b>'+esc(st.n)+'</b><small>'+esc(g?g.n:"")+' · '+payWhen({t:r.t},true)+'</small></span><b class="m">'+money(r.a)+'</b></label>'+
+      '<div class="tahp"><select data-tah="'+i+'" aria-label="الصفحة"><option value="">اختار الصفحة</option>'+pagesOf(st.g).map(m=>'<option value="'+m.id+'"'+(m.id===r.mid?" selected":"")+'>'+esc(pageLabel(m.n))+'</option>').join("")+'</select>'+
+      '<button type="button" class="btn sm" data-act="tahdrop" data-id="'+r.key+'">شيلها</button></div>'+
+      (had?'<small class="w">متسجل له '+money(had.a)+' في الصفحة دي. لو علّمت عليها المبلغ هيتجمع</small>':!r.mid?'<small class="w">مفيش صفحة للشهر ده. اعملها من الحسابات أو اختار صفحة</small>':"")+'</div>'}).join("")+'</div>'+
+    '<div class="acts"><button type="button" class="btn primary fill" data-act="tahsave">سجّل ('+ar(s.rows.filter(r=>r.on&&r.mid).length)+')</button><button type="button" class="btn" data-act="close">بعدين</button></div>';
 }
 function monthName(mid){const m=finMonths().find(x=>x.id===mid);return m?m.n:""}
 
@@ -1351,6 +1426,7 @@ function renderSheet(){
   const s=S.sheet,host=$("#sheet");if(!s){host.innerHTML="";return}
   let h="",wide=false,top=false;
   if(s.type==="pp"){h=ppHtml(S.pp)}
+  else if(s.type==="tah"){h=tahHtml(s)}
   else if(s.type==="groups"){
     const gs=groupsList();
     h='<h2>اختار المجموعة</h2><div class="glist">'+gs.map(g=>'<button type="button" class="gchip'+stc(g)+'" data-act="pickgroup2" data-id="'+g.id+'" aria-pressed="'+(g.id===S.gid)+'"><span>'+esc(g.n)+'</span><span class="sub" style="color:inherit;opacity:.75">'+ar(roster(g.id).length)+' طالب</span></button>').join("")+'</div>'+
@@ -1577,6 +1653,11 @@ document.addEventListener("click",async ev=>{
   switch(a){
     case "ovclose":if(ev.target===el&&!(S.sheet&&S.sheet.type==="receipt"))closeSheet();return;
     case "close":closeSheet();return;
+    case "tahopen":await tahOpen();return;
+    case "tahsave":await tahSave();return;
+    case "tahdrop":{const s=S.sheet;if(!s||s.type!=="tah")return;const r=s.rows.find(x=>x.key===id);if(!r)return;
+      if(!r.sure){r.sure=1;el.textContent="متأكد؟";return}
+      await tahFinish([id]);s.rows=s.rows.filter(x=>x.key!==id);if(s.rows.length)renderSheet();else closeSheet();renderTabs();updateAll();return}
     case "screen":setScreen(el.dataset.s);return;
     case "group":S.gid=id;S.q="";S.absOnly=null;LS.set("k2:ui",{gid:id});syncWanted();$("#view").scrollTop=0;if(S.screen==="fin"&&F.key)S.fin.filter="all";updateAll();return;
     case "tog":{
@@ -1872,7 +1953,7 @@ async function boot(){
   }
   S.ready=true;curGroup();mountView();kick(0);
   waitKnown("keys",3000).then(()=>{if((keysDoc()||{}).pk)openFin()});
-  upgradeSnapshot();
+  upgradeSnapshot().finally(()=>tahSync());
   setInterval(()=>{if(Sync.outbox.length&&!Sync.flushing)kick(0)},20000);
 }
 /* Close the Android app: lock finance, make sure every pending save reached the device files, then exit. */
@@ -1905,7 +1986,7 @@ async function upgradeSnapshot(){
     LS.set("k2:appver",ver);
   }catch(e){LS.set("k2:autobk",{error:String(e&&e.message||e),at:Date.now(),to:ver})}
 }
-window.__kashf={payOf:payOf,finMonths:finMonths,S:S,Sync:Sync,F:F,view:view,NATIVE:NATIVE,importData:doImport,upgradeSnapshot:upgradeSnapshot};
+window.__kashf={tahSync:tahSync,payOf:payOf,finMonths:finMonths,S:S,Sync:Sync,F:F,view:view,NATIVE:NATIVE,importData:doImport,upgradeSnapshot:upgradeSnapshot};
 if(NATIVE){
   const A=Plug("App");
   if(A&&A.addListener){A.addListener("resume",()=>checkDay());A.addListener("appStateChange",st=>{if(st&&st.isActive)checkDay()})}

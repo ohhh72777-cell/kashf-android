@@ -57,6 +57,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(TahweelatPlugin.class);
         super.onCreate(savedInstanceState);
         hideSystemBars();
     }
@@ -75,4 +76,59 @@ public class MainActivity extends BridgeActivity {
     }
 }
 `);
+// The link with the transfers app (com.tarek.tahweelat) on the same phone. No network: a direct call between the two apps,
+// and only when that app carries its own signature.
+fs.writeFileSync(path.join(path.dirname(act), "TahweelatPlugin.java"), `package ${pkg};
+
+import android.content.Context;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ProviderInfo;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+@CapacitorPlugin(name = "Tahweelat")
+public class TahweelatPlugin extends Plugin {
+    private static final String APP = "com.tarek.tahweelat", AUTH = APP + ".link";
+    private static final String CERT = "FF661F6E7AF1252880EC1A63E415840E3E36BA37D053857F92ACC61254F17BDF";
+
+    private boolean known() {
+        Context c = getContext();
+        PackageManager pm = c.getPackageManager();
+        ProviderInfo p = pm.resolveContentProvider(AUTH, 0);
+        if (p == null || !APP.equals(p.packageName)) return false;
+        if ((c.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) return true; // emulator test build
+        if (Build.VERSION.SDK_INT < 28) return false;
+        byte[] d = new byte[32];
+        for (int i = 0; i < 32; i++) d[i] = (byte) Integer.parseInt(CERT.substring(2 * i, 2 * i + 2), 16);
+        return pm.hasSigningCertificate(APP, d, PackageManager.CERT_INPUT_SHA256);
+    }
+
+    private void run(PluginCall call, String method, String arg) {
+        JSObject r = new JSObject();
+        try {
+            if (!known()) { r.put("linked", false); call.resolve(r); return; }
+            Bundle b = getContext().getContentResolver().call(Uri.parse("content://" + AUTH), method, arg, null);
+            r.put("linked", b != null);
+            r.put("payments", b == null ? "[]" : b.getString("payments", "[]"));
+            call.resolve(r);
+        } catch (RuntimeException e) { call.reject(String.valueOf(e.getMessage())); }
+    }
+
+    @PluginMethod public void sync(PluginCall call) { run(call, "sync", call.getString("students", "[]")); }
+    @PluginMethod public void ack(PluginCall call) { run(call, "ack", call.getString("keys", "[]")); }
+}
+`);
+const mf = "android/app/src/main/AndroidManifest.xml";
+let m = fs.readFileSync(mf, "utf8");
+if (!m.includes("</manifest>")) die("manifest not found");
+if (!m.includes("com.tarek.tahweelat")) m = m.replace("</manifest>", `    <queries><package android:name="com.tarek.tahweelat"/></queries>
+</manifest>`);
+fs.writeFileSync(mf, m);
 console.log("patch-android: ok (" + pkg + ")");
