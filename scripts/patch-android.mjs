@@ -114,11 +114,14 @@ public class TahweelatPlugin extends Plugin {
         JSObject r = new JSObject();
         try {
             if (!known()) { r.put("linked", false); call.resolve(r); return; }
-            Bundle b = getContext().getContentResolver().call(Uri.parse("content://" + AUTH), method, arg, null);
+            Bundle b = null;
+            // An "unstable" client: if the other app is closed during the call, this one stays open.
+            android.content.ContentProviderClient c = getContext().getContentResolver().acquireUnstableContentProviderClient(Uri.parse("content://" + AUTH));
+            if (c != null) try { b = c.call(method, arg, null); } finally { c.close(); }
             r.put("linked", b != null);
             r.put("payments", b == null ? "[]" : b.getString("payments", "[]"));
             call.resolve(r);
-        } catch (RuntimeException e) { call.reject(String.valueOf(e.getMessage())); }
+        } catch (RuntimeException | android.os.RemoteException e) { call.reject(String.valueOf(e.getMessage())); }
     }
 
     @PluginMethod public void sync(PluginCall call) { run(call, "sync", call.getString("students", "[]")); }
