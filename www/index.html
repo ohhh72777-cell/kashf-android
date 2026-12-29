@@ -1230,7 +1230,8 @@ async function tapPay(mid,sid){
   updateAll();toast("✓ اتسجل دفع "+s.n,()=>doUndo());
 }
 /* ---- payments confirmed in the transfers app («تحويلات») on the same phone ----
-   Nothing is recorded by itself: they wait here until the teacher presses "سجّل". */
+   The teacher already approved each one there. A clear one (page known, nothing recorded for that student on it) is recorded
+   at once; anything else waits here until he presses "سجّل". */
 S.tah=[];
 const tahDone=()=>LS.get("k2:tahdone")||[];
 let tahBusy=false;
@@ -1243,17 +1244,42 @@ async function tahSync(){
     const done=new Set(tahDone()),all=r&&r.linked?JSON.parse(r.payments||"[]"):[];
     const again=all.filter(p=>done.has(p.key)).map(p=>p.key);if(again.length)P.ack({keys:JSON.stringify(again)}).catch(()=>{});
     const old=S.tah.length;S.tah=all.filter(p=>!done.has(p.key)&&p.cents>0&&student(p.sid));
+    await tahAuto();
     if(S.tah.length!==old){renderTabs();renderBanner();if(S.tah.length>old)toast("وصل "+(S.tah.length===1?"دفع":(S.tah.length===2?"دفعتين":ar(S.tah.length)+" دفعات"))+" من تحويلات. افتح الحسابات")}
   }catch(e){}finally{tahBusy=false}
 }
+async function tahRecord(r){
+  const prev=payOf(r.mid,r.sid);
+  if(!(prev&&(prev.x||[]).indexOf(r.key)>=0)){
+    const v=payRec(((prev&&prev.a)||0)+r.a,prev);
+    v.t=r.t;v.d=ymd(new Date(r.t));if(v.l){const l=v.l[v.l.length-1];l.t=v.t;l.d=v.d}
+    v.x=((prev&&prev.x)||[]).concat([r.key]);
+    await savePay(r.mid,r.sid,v,prev);
+  }
+  await tahFinish([r.key]);
+}
+async function tahAuto(){
+  if(!S.tah.length||S.paying||S.sheet||!(keysDoc()||{}).pk)return;
+  if(!await openFin())return;
+  await finLoaded();   // payments are stored encrypted: all must be readable before "nothing recorded" can be believed
+  if(S.paying||S.sheet)return;
+  const empty=(mid,sid)=>{const v=view("fp-"+mid),c=v&&v.e&&v.e[sid];if(!c)return true;const p=decVal(c);return p===null||!!p&&!p.bad&&!p.p};
+  const names=[];S.paying=true;
+  try{for(const p of S.tah.slice()){
+    const s=student(p.sid),g=s&&tahPage(p,s,true);
+    if(!g||!empty(g.id,s.id)||Date.now()-p.time>7*864e5)continue;
+    await tahRecord({key:p.key,sid:p.sid,a:p.cents/100,t:p.time,mid:g.id});names.push(s.n+" "+money(p.cents/100)+" ("+pageLabel(g.n)+")");
+  }}finally{S.paying=false}
+  if(names.length){renderTabs();updateAll();toast("✓ اتسجل من تحويلات: "+(names.length<3?names.join("، "):ar(names.length)+" دفعات"))}
+}
 /* the page a payment belongs to: named in the message, else the month it was paid in, else the newest month */
-function tahPage(p,s){
+function tahPage(p,s,sure){
   const pages=pagesOf(s.g),mo=pages.filter(m=>m.k!=="i"),t=latin(norm(p.text||"")),last=a=>a.length?a[a.length-1]:null;
   const item=pages.filter(m=>m.k==="i"&&norm(m.n).length>2&&(" "+t).includes(norm(m.n)));if(item.length)return last(item);
   const byIdx=i=>last(mo.filter(m=>norm(m.n).indexOf(norm(MONTHS[i]))===0));
   const n=t.match(/شهر\s*(\d{1,2})(?!\d)/);if(n&&+n[1]>=1&&+n[1]<=12)return byIdx(+n[1]-1);
   const w=MONTHS.findIndex(m=>new RegExp("(^|[^\\u0621-\\u064a])(ل|ب|و)?"+norm(m)+"(?![\\u0621-\\u064a])").test(t));if(w>=0)return byIdx(w);
-  return byIdx(new Date(p.time).getMonth())||last(mo)||last(pages);
+  return byIdx(new Date(p.time).getMonth())||(sure?null:last(mo)||last(pages));
 }
 async function tahOpen(){
   if(!await openFin()){toast("افتح الحسابات بالرقم السري الأول");return}
@@ -1271,14 +1297,7 @@ async function tahSave(){
   const rows=sh.rows.filter(r=>r.on&&r.mid);if(!rows.length){toast("اختار دفعة واحدة على الأقل");return}
   S.paying=true;let n=0;
   try{for(const r of rows){
-    const prev=payOf(r.mid,r.sid);
-    if(!(prev&&(prev.x||[]).indexOf(r.key)>=0)){
-      const v=payRec(((prev&&prev.a)||0)+r.a,prev);
-      v.t=r.t;v.d=ymd(new Date(r.t));if(v.l){const l=v.l[v.l.length-1];l.t=v.t;l.d=v.d}
-      v.x=((prev&&prev.x)||[]).concat([r.key]);
-      await savePay(r.mid,r.sid,v,prev);
-    }
-    await tahFinish([r.key]);n++;
+    await tahRecord(r);n++;
   }}finally{S.paying=false}
   closeSheet();renderTabs();updateAll();toast("✓ اتسجل "+(n===1?"دفع واحد":n===2?"دفعتين":ar(n)+" دفعات"));
 }
